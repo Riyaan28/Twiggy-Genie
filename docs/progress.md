@@ -13,16 +13,17 @@ are opt-in and require bearer authentication and a separate key.
 - Main files include `services/cart.py`, `confirmation.py`, `orders.py`,
   `simulator.py`, the commerce repository and routers, the lifecycle policy,
   and generated OpenAPI types. The original dataset and schema are unchanged.
-- PostgreSQL tests passed 49/49, including 20 simultaneous placement attempts
+- PostgreSQL and unit tests passed 55/55, including 20 simultaneous placement attempts
   with one success, high-value rollback, price and allergen revalidation,
-  owner isolation, lifecycle boundaries, cancellation, SSE replay, and test hooks.
+  owner isolation, lifecycle boundaries, cancellation, SSE replay, test hooks,
+  illegal transitions, and rollback after a failure between order insertion and commit.
   Ruff, mypy and all four import contracts passed. The frontend build, lint,
   and two tests passed. A Docker restart smoke test advanced a persisted order
   to ACCEPTED after the app container restarted (TC-SIM-006).
-- DEV-16 and DEV-17 record the scale reporting limitation, preview cap
-  persistence and delivery invalidation.
-- The full SRS Definition of Done remains open. The suite does not independently
-  exercise every case in the TC-CART/ORD/SIM matrix.
+- DEV-16 through DEV-18 record the scale reporting limitation, preview cap
+  persistence, delivery invalidation and rejection of client-supplied prices.
+- The documented demo and realistic timing schedules pass unit checks. The
+  stored integer offsets do not retain every custom scale exactly (DEV-16).
 
 ## Phase 3 — Catalogue and eligibility · 2026-12-23
 

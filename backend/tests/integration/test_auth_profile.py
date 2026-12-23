@@ -629,3 +629,112 @@ async def test_opt_in_commerce_hooks(
             restaurant = await session.get(Restaurant, "R001")
             assert dish and dish.price == 343
             assert restaurant and restaurant.is_open
+
+
+async def test_cart_safety_limits_edits_and_clear(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+
+    async def add(dish_id: str, **options: object) -> httpx.Response:
+        return await h.client.post(
+            "/api/cart/items", headers=headers, json={"dish_id": dish_id, **options}
+        )
+
+    def code(response: httpx.Response) -> str:
+        return str(response.json()["error"]["code"])
+
+    assert (await add("Mysore Masala Dosa")).status_code == 422
+    assert code(await add("D0002")) == "DIET_BLOCKED"
+    assert code(await add("D0001", quantity=0)) == "QUANTITY_INVALID"
+    assert code(await add("D0001", quantity=21)) == "QUANTITY_INVALID"
+    await h.client.patch("/api/me/profile", headers=headers, json={"default_budget": 300})
+    assert code(await add("D0001")) == "BUDGET_EXCEEDED"
+    await h.client.patch("/api/me/profile", headers=headers, json={"default_budget": None})
+    assert (await add("D0001", unit_price=1)).status_code == 422
+    async with h.factory() as session:
+        dishes = list(
+            await session.scalars(
+                select(Dish)
+                .where(Dish.restaurant_id == "R001", Dish.veg_type == "veg", Dish.id != "D0001")
+                .order_by(Dish.id)
+                .limit(2)
+            )
+        )
+        other = await session.scalar(
+            select(Dish)
+            .join(Restaurant)
+            .where(Restaurant.id != "R001", Restaurant.is_open.is_(True), Dish.veg_type == "veg")
+            .order_by(Dish.id)
+            .limit(1)
+        )
+        closed = await session.scalar(
+            select(Dish)
+            .join(Restaurant)
+            .where(Restaurant.is_open.is_(False), Dish.veg_type == "veg")
+            .order_by(Dish.id)
+            .limit(1)
+        )
+        peanut = await session.scalar(
+            select(Dish)
+            .join(Restaurant)
+            .where(
+                Restaurant.is_open.is_(True),
+                Dish.veg_type == "veg",
+                Dish.allergens_raw.contains(["peanut"]),
+            )
+            .order_by(Dish.id)
+            .limit(1)
+        )
+    assert len(dishes) == 2 and other and closed and peanut
+    await h.client.patch("/api/me/profile", headers=headers, json={"allergens": ["peanuts"]})
+    assert code(await add(peanut.id)) == "ALLERGEN_BLOCKED"
+    await h.client.patch("/api/me/profile", headers=headers, json={"allergens": []})
+    assert code(await add(closed.id)) == "RESTAURANT_CLOSED"
+    cart = await add("D0001", quantity=20)
+    assert cart.json()["version"] == 1 and cart.json()["total"] == 6860
+    assert (await add(dishes[0].id, quantity=20)).status_code == 200
+    assert code(await add(dishes[1].id, quantity=11)) == "QUANTITY_INVALID"
+    assert code(await add(other.id)) == "CART_RESTAURANT_MISMATCH"
+    replacement = await add(other.id, start_new_cart=True)
+    assert len(replacement.json()["items"]) == 1
+    assert replacement.json()["cart_id"] != cart.json()["cart_id"]
+    edit = await h.client.put("/api/cart/items/" + other.id, headers=headers, json={"quantity": 3})
+    assert edit.json()["total"] == other.price * 3
+    deleted = await h.client.delete("/api/cart/items/" + other.id, headers=headers)
+    assert deleted.json()["items"] == [] and deleted.json()["restaurant_id"] is None
+    empty = await h.client.post("/api/orders/preview", headers=headers)
+    assert code(empty) == "CART_EMPTY"
+    assert (await add("D0001")).status_code == 200
+    preview = await h.client.post("/api/orders/preview", headers=headers)
+    assert (await h.client.delete("/api/cart", headers=headers)).status_code == 204
+    rejected = await h.client.post(
+        "/api/orders", headers=headers, json={"confirmation_id": preview.json()["confirmation_id"]}
+    )
+    assert code(rejected) == "CONFIRMATION_SUPERSEDED"
+
+
+async def test_failure_after_claim_rolls_back_order_and_confirmation(
+    auth_harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import orders as order_module
+
+    h = auth_harness
+    headers, _ = await h.signup()
+    assert (
+        await h.client.post("/api/cart/items", headers=headers, json={"dish_id": "D0001"})
+    ).status_code == 200
+    preview = await h.client.post("/api/orders/preview", headers=headers)
+    payload = {"confirmation_id": preview.json()["confirmation_id"]}
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("Injected failure after order insert")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(order_module, "record_preferences", fail)
+        with pytest.raises(RuntimeError, match="Injected failure"):
+            await h.client.post("/api/orders", headers=headers, json=payload)
+
+    assert (await h.client.get("/api/orders", headers=headers)).json()["orders"] == []
+    assert (await h.client.get("/api/cart", headers=headers)).json()["total"] == 343
+    result = await h.client.post("/api/orders", headers=headers, json=payload)
+    assert result.status_code == 201, result.text

@@ -12,7 +12,7 @@ from app.core.context import CallerContext
 from app.core.errors import AppError, ErrorCode
 from app.db.uow import UnitOfWork
 from app.models.commerce import Order, OrderConfirmation, OrderEvent, OrderItem
-from app.policies.lifecycle import STAGES, schedule
+from app.policies.lifecycle import CANCELLABLE, STAGES, require_transition, schedule
 from app.repositories.commerce import CommerceRepository
 from app.repositories.identity import IdentityRepository
 from app.schemas.commerce import (
@@ -206,7 +206,7 @@ class OrderService(CartService):
             next_status=None if terminal else STAGES[next_rank],
             next_status_at=next_at,
             minutes_remaining=0 if terminal else math.ceil(remaining * scale / 60),
-            cancellable=order.status in ("PLACED", "ACCEPTED"),
+            cancellable=order.status in CANCELLABLE,
             simulation=Simulation(
                 time_scale=scale,
                 mode=order.schedule_mode,
@@ -228,7 +228,7 @@ class OrderService(CartService):
             if cancel:
                 if order.status == "CANCELLED":
                     denied = ErrorCode.ALREADY_CANCELLED
-                elif order.status not in ("PLACED", "ACCEPTED"):
+                elif order.status not in CANCELLABLE:
                     denied = ErrorCode.CANCEL_NOT_ALLOWED
                 else:
                     restaurant = await repo.restaurant(order.restaurant_id)
@@ -239,6 +239,7 @@ class OrderService(CartService):
                             uow.session, repo.user_id, restaurant, dishes, now, delta=-1
                         )
                     old = order.status
+                    require_transition(old, "CANCELLED")
                     order.status = "CANCELLED"
                     order.cancelled_at = order.status_changed_at = now
                     uow.session.add(

@@ -6,7 +6,7 @@ from sqlalchemy import update
 
 from app.core.errors import AppError, ErrorCode
 from app.models.commerce import Order, OrderEvent
-from app.policies.lifecycle import STAGES, status_at
+from app.policies.lifecycle import STAGES, require_transition, status_at
 from app.repositories.commerce import CommerceRepository
 
 
@@ -18,6 +18,7 @@ async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) 
     for index in range(rank + 1, target + 1):
         due = order.placed_at + timedelta(seconds=order.stage_offsets_s[index - 1])
         previous, next_status = STAGES[index - 1], STAGES[index]
+        require_transition(previous, next_status)
         advanced = await repo.session.scalar(
             update(Order)
             .where(Order.id == order.id, Order.user_id == repo.user_id, Order.status == previous)

@@ -155,3 +155,9 @@ preview using the frozen confirmation schema. A delivery address or location
 edit invalidates an issued cart confirmation. The claim rejects expired
 confirmations by timestamp. An attempt to place an expired confirmation also
 records EXPIRED before returning the error.
+
+## DEV-18 — Cart price fields
+
+TC-CART-014 describes ignoring a client-supplied price. The Chapter 13.4 cart
+body omits price, so the API rejects a submitted price as an unknown field.
+Accepted edits always derive their prices from the catalogue.

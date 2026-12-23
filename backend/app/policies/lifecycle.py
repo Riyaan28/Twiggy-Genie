@@ -2,7 +2,10 @@
 
 from datetime import datetime, timedelta
 
+from app.core.errors import AppError, ErrorCode
+
 STAGES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
+CANCELLABLE = frozenset({"PLACED", "ACCEPTED"})
 
 
 def schedule(prep: int, eta: int, scale: int) -> list[int]:
@@ -16,3 +19,10 @@ def schedule(prep: int, eta: int, scale: int) -> list[int]:
 
 def status_at(placed: datetime, offsets: list[int], now: datetime) -> str:
     return STAGES[sum(now >= placed + timedelta(seconds=offset) for offset in offsets)]
+
+
+def require_transition(previous: str, following: str) -> None:
+    if following == "CANCELLED" and previous in CANCELLABLE:
+        return
+    if (previous, following) not in zip(STAGES, STAGES[1:], strict=False):
+        raise AppError(ErrorCode.INVALID_TRANSITION)
