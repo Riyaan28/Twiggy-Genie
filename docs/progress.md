@@ -31,8 +31,10 @@ The MCP and SSE adapters are scheduled for later phases.
   the retention conflict and 48-hour purge. DEV-14 records optional profile
   fields. Password deny-list attribution is in `docs/third-party-notices.md`.
 - Pending — MCP/SSE end-to-end authentication tests and commerce isolation tests
-  require their scheduled phases. The full remote GitHub Actions run has not
-  been observed. Phase 3 remains unstarted.
+  require their scheduled phases. Phase 3 remains unstarted.
+- GitHub Actions — [Phase 2 CI](https://github.com/Riyaan28/Twiggy-Genie/actions/runs/51386188086)
+  passed backend, frontend and audit jobs. GitHub reported Node 20 action
+  deprecation warnings for the existing workflow actions.
 - Commit — Phase 2 commit on `main` contains this record.
 
 ---
