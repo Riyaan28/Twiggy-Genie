@@ -8,7 +8,7 @@ Twiggy Genie delivers three integrated pieces inside a single modular FastAPI se
 2. **Twiggy MCP Server (`/mcp`)** — remote Streamable HTTP MCP server with per-user Bearer token authentication exposing **exactly 8 public tools**.
 3. **Genie Web App** — React SPA with streaming chat, visible tool-call trace, live cart panel, and order tracking.
 
-> **Current status** — Phase 4 implements the cart, checkout confirmation, and order tracking API. See [progress](docs/progress.md) and [deviations](docs/deviations.md).
+> **Current status** — Phase 5 exposes the eight commerce tools over MCP. See [progress](docs/progress.md) and [deviations](docs/deviations.md).
 
 ## Reference Materials
 
@@ -83,6 +83,21 @@ Send it as `Authorization: Bearer <token>` to `/api/me` and `/api/me/profile`.
 Use `POST /api/auth/logout` to revoke the presented token. The public
 `POST /api/eval/token` accepts `diet`, `city`, `allergens` and an optional `budget`.
 Personal tokens can be managed through `/api/me/tokens` using a session token.
+
+### Connect MCP Inspector
+
+Start the app with the setup above, then create a disposable evaluation token.
+
+```powershell
+$base = 'http://localhost:8000'
+$eval = Invoke-RestMethod "$base/api/eval/token" -Method Post -ContentType 'application/json' -Body '{"city":"Bengaluru","diet":"veg"}'
+npx --yes '@modelcontextprotocol/inspector@2.5.0' --cli "$base/mcp" --transport http --method tools/list --header "Authorization: Bearer $($eval.token)"
+```
+
+The list contains eight tools. In the Inspector UI, select Streamable HTTP and
+set the same URL and bearer header. Twiggy uses static bearer authentication.
+Clients that require an OAuth sign-in flow need a compatible bridge or client.
+See [the Inspector walkthrough](docs/mcp-inspector.md).
 
 ## Development Commands
 

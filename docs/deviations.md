@@ -161,3 +161,17 @@ records EXPIRED before returning the error.
 TC-CART-014 describes ignoring a client-supplied price. The Chapter 13.4 cart
 body omits price, so the API rejects a submitted price as an unknown field.
 Accepted edits always derive their prices from the catalogue.
+
+## DEV-19 — SDK tool registration
+
+The public and private servers use the pinned SDK's low-level Server callbacks.
+Each registry entry exports its Pydantic input and output schemas explicitly.
+This preserves top-level tool arguments and lets the shared validator map a
+missing confirmation ID to the specified domain error.
+
+## DEV-20 — Private tools with later service dependencies
+
+The Phase 5 registry includes the five private recommendation, memory, and
+group registrations named in Chapter 14.8. Their later-phase service handlers
+are unavailable and return GATEWAY_DEGRADED without performing a write. All
+eight core tool handlers run on both transports and the fallback.

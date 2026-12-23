@@ -2,6 +2,29 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 5 — MCP server · 2026-12-23
+
+- Delivered FR-MCP-001–009 for the public surface. The SDK serves the eight
+  tools at `/mcp`, issues a bearer challenge with resource discovery and
+  validates Host and Origin. All calls share the existing commerce safeguards.
+- The internal SDK server and direct fallback share a registry. The registry
+  exposes 13 names privately, including five registrations for later feature
+  services (DEV-20). Audit records contain caller identity, tool name and
+  outcome without saving raw inputs or confirmation IDs.
+- Fifty interleaved private calls preserved two callers' separate carts.
+  Twenty scripted calls matched across the SDK HTTP transport, the private
+  SDK client and the registry gateway. Forced SDK initialization failure
+  selected the direct gateway, and revocation tests passed for eval and
+  personal tokens.
+- The backend suite passed 56/56. Ruff, mypy and all four import contracts
+  passed. The Docker build and the official Inspector 2.5.0 CLI passed tool
+  listing, search, add and preview. The Python SDK also initialized, listed
+  tools, and searched over real HTTP. Regenerated REST types matched the
+  committed file. See `docs/mcp-inspector.md`.
+- The Phase 5 public acceptance checks passed. Optional private feature
+  activation follows the roadmap. Cursor and Claude Desktop compatibility
+  remain unverified.
+
 ## Phase 4 — Cart, confirmation, orders and simulator · 2026-12-23
 
 The REST implementation covers FR-CART-001–008, FR-ORDER-001–010, and

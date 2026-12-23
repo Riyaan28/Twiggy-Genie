@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.routing import Route
+from starlette.types import Receive, Scope, Send
 
 from app.agent.checkpointer import open_checkpointer
 from app.api.routers.auth import router as auth_router
@@ -25,11 +28,23 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.ratelimit import RateLimiter
 from app.db.engine import dispose_engine, get_session_factory
+from app.mcp.auth import StaticTokenVerifier
+from app.mcp.gateway import open_gateway
+from app.mcp.registry import ToolRegistry
+from app.mcp.server import build_genie_server, build_public_server
+from app.mcp.tools_core import core_specs
+from app.mcp.tools_genie import genie_specs
 from app.middleware.body_limit import BodySizeLimitMiddleware
 from app.middleware.errors import register_exception_handlers
 from app.middleware.request_id import RequestIdMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.services.auth import AuthService
+from app.services.cart import CartService
+from app.services.catalogue import CatalogService
+from app.services.confirmation import ConfirmationService
+from app.services.orders import OrderService
+from app.services.token_service import TokenService
+from app.services.tool_audit import ToolAuditService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -46,16 +61,39 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        if not manage_database:
-            yield
-            return
-        cfg.validate_auth_startup()
+        if manage_database:
+            cfg.validate_auth_startup()
+        factory = get_session_factory(cfg)
+        clock = application.state.commerce_clock
+        registry = ToolRegistry(
+            core_specs(
+                CatalogService(factory, cfg, clock),
+                CartService(factory, cfg, clock),
+                ConfirmationService(factory, cfg, clock),
+                OrderService(factory, cfg, clock),
+            )
+            + genie_specs(),
+            ToolAuditService(factory),
+        )
+        sdk = build_public_server(
+            registry, cfg, StaticTokenVerifier(lambda: TokenService(factory, cfg))
+        )
+        application.state.mcp_http = sdk
+        application.state.tool_registry = registry
         try:
-            async with open_checkpointer(cfg.database_url) as saver:
-                application.state.checkpointer = saver
-                await AuthService(get_session_factory(cfg), cfg).sweep_eval()
+            async with AsyncExitStack() as stack:
+                if manage_database:
+                    application.state.checkpointer = await stack.enter_async_context(
+                        open_checkpointer(cfg.database_url)
+                    )
+                    await AuthService(factory, cfg).sweep_eval()
+                await stack.enter_async_context(sdk.router.lifespan_context(sdk))
+                application.state.tool_gateway = await stack.enter_async_context(
+                    open_gateway(build_genie_server(registry), registry)
+                )
                 yield
         finally:
+            application.state.mcp_http = None
             await dispose_engine()
 
     application = FastAPI(
@@ -86,6 +124,10 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
             "X-Participant-Secret",
             "Last-Event-ID",
             "X-Test-Hook-Key",
+            "MCP-Protocol-Version",
+            "MCP-Session-Id",
+            "Mcp-Method",
+            "Mcp-Name",
         ],
         expose_headers=["X-Request-ID", "X-Twiggy-Unrecognized-Allergens", "Retry-After"],
     )
@@ -102,6 +144,22 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(commerce_router)
     if cfg.enable_test_hooks and not cfg.is_production:
         application.include_router(testhooks_router)
+
+    class PublicMcpEndpoint:
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            sdk = getattr(application.state, "mcp_http", None)
+            if sdk is None:
+                await Response(status_code=503)(scope, receive, send)
+                return
+            await sdk(scope, receive, send)
+
+    endpoint = PublicMcpEndpoint()
+    application.router.routes.extend(
+        [
+            Route("/mcp", endpoint=endpoint),
+            Route("/.well-known/oauth-protected-resource/mcp", endpoint=endpoint),
+        ]
+    )
 
     if (STATIC_DIR / "index.html").is_file():
 

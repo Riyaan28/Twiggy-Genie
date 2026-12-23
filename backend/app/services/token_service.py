@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,6 +34,10 @@ class TokenService:
         return token_hash(token, self.settings.token_pepper)
 
     async def verify(self, raw: str, scope: str = "api") -> CallerContext:
+        caller, _ = await self.verify_with_expiry(raw, scope)
+        return caller
+
+    async def verify_with_expiry(self, raw: str, scope: str) -> tuple[CallerContext, datetime]:
         if not re.fullmatch(r"tg_[A-Za-z0-9_-]{43}", raw):
             raise AppError(ErrorCode.UNAUTHENTICATED)
         digest = self.digest(raw)
@@ -51,4 +56,4 @@ class TokenService:
                 frozenset(token.scopes),
             )
             await repo.touch_token(caller, now)
-            return caller
+            return caller, token.expires_at

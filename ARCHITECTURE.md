@@ -54,7 +54,7 @@ Strict partial order enforced by `import-linter` (`backend/pyproject.toml`):
 | Order lifecycle | `backend/app/policies/lifecycle.py`, `backend/app/services/simulator.py` |
 | Shared Pydantic contracts | `backend/app/schemas/` |
 | Business policies (Phase 3+) | `backend/app/policies/` |
-| Tool registry (Phase 5+) | `backend/app/mcp/registry.py` |
+| MCP registry and transports | `backend/app/mcp/registry.py`, `server.py`, `auth.py`, `gateway.py` |
 | Agent state (Phase 6+) | `backend/app/agent/state.py` |
 | Database DDL (Phase 1+) | `backend/app/models/` + Alembic migrations |
 | Checkpoint lifecycle | `backend/app/agent/checkpointer.py` |
@@ -67,3 +67,9 @@ Strict partial order enforced by `import-linter` (`backend/pyproject.toml`):
 - **Single Uvicorn worker** (`--workers 1`) for in-memory rate limiter and SSE fan-out consistency.
 - **Zero secrets in repo** — all keys and peppers come from environment variables; logs scrub `tg_`, `cnf_`, bearer tokens, and password fields.
 - The application requires a random `TOKEN_PEPPER` of at least 32 bytes at startup. Rotating it invalidates existing tokens.
+
+The public MCP endpoint uses stateless Streamable HTTP and the shared bearer
+verifier. The SDK handles the protected-resource metadata and the server checks
+Host and Origin against configured values. The private in-process SDK client
+receives a trusted caller per invocation. The registry fallback shares its
+validation, service adapters, and audit writes.
