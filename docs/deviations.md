@@ -1,0 +1,109 @@
+# Twiggy Genie — Deviation and Question Register
+
+Recorded per SRS Chapter 47.9. Whenever the specification conflicts with itself, existing repository artifacts, or upstream packages, the conflict is recorded here instead of silently guessing.
+
+---
+
+## DEV-09 — Base name count in the shipped dataset
+
+Chapter 10.2 describes 46 base dishes, while 10.5 specifies removal of one trailing variant suffix. The source includes both `Veg Thali (Coastal)` and names such as `Veg Thali (Coastal) (Combo)`. Applying the specified transformation once produces 47 stored names. Removing suffixes repeatedly would produce 46 and change the stored contract.
+
+The seed preserves the one-suffix transformation. Tests verify 47 stored names and consistent diet and allergen signatures. The source files remain unchanged. Review this distinction when implementing name matching.
+
+## DEV-10 — Private MCP surface in diagram D01
+
+D01 labels the private server `/genie-mcp`, which could be read as an HTTP route. Chapters 7 and 14 explicitly describe the name as in-process only, as does D02. The normative text takes precedence under 47.2. No public route will be mounted for the private server.
+
+## DEV-11 — Runtime dependency and security corrections
+
+The Chapter 9 SQLAlchemy pin requires the `asyncio` extra for the async engine in a clean container. The pin remains unchanged and the extra supplies greenlet. Runtime and development dependencies now have hashed Python locks per 42.2. The existing test-only jsdom dependency was updated to 29.1.1 to resolve the reported high-severity parse5 advisories. These changes leave application contracts unchanged.
+
+## DEV-01 — Canonical path of the error module (`app/core/errors.py` vs `app/errors.py`)
+
+- **Where:** SRS Chapter 8.1 (`backend/app/core/ # config, errors, logging, ...`) vs SRS Chapter 37.1 (`One module, app/errors.py, defines AppError(...)`).
+- **Issue:** Two different paths are named for the single error module.
+- **Options:**
+  1. Keep `backend/app/core/errors.py` as canonical (matches Chapter 8.1 folder spec and keeps `app/` root clean).
+  2. Place the module at `backend/app/errors.py` (matches Chapter 37.1 prose).
+- **Recommended & current conservative implementation:** Option 1 (`backend/app/core/errors.py`). No duplicate file is created.
+- **Frozen interfaces affected:** Error catalogue & `AppError` import path (Ch 37, 46.4).
+
+---
+
+## DEV-02 — Competition dataset directory location (`data/twiggy_genie_v1/` vs `dataset/` vs `backend/data/twiggy_genie_v1/`)
+
+- **Where:** Existing git repository HEAD (`data/twiggy_genie_v1/`) vs SRS Chapter 8.1 (`dataset/`) vs SRS Chapter 42.6 (`backend/data/twiggy_genie_v1/`).
+- **Issue:** Three different paths are referenced for the read-only competition dataset. The repository already tracks the official 6 files at `data/twiggy_genie_v1/`.
+- **Options:**
+  1. Preserve `data/twiggy_genie_v1/` untouched, remove the empty duplicate `dataset/` folder, and configure `DATASET_DIR=data/twiggy_genie_v1` in `Settings`.
+  2. Move the tracked dataset to `dataset/` (breaks paths referenced in existing git history and user instructions).
+  3. Copy files into multiple locations (creates duplication risk).
+- **Recommended & current conservative implementation:** Option 1 (`data/twiggy_genie_v1/`, untouched, read-only). `DATASET_DIR` is overridden to `/app/data/twiggy_genie_v1` in Docker Compose/Dockerfile.
+- **Frozen interfaces affected:** None (seed loader in Phase 1 will read `Settings.dataset_dir`).
+
+---
+
+## DEV-03 — Preserving committed reference paths (`docs/Twiggy_Genie_W5_Complete_SRS.md`, `docs/reference/`, `diagrams/`)
+
+- **Where:** Existing git repository HEAD vs SRS Chapter 8.1 (`docs/srs/`).
+- **Issue:** SRS Chapter 8.1 prescribes `docs/srs/` for the SRS and diagrams, whereas the committed repo places them at `docs/Twiggy_Genie_W5_Complete_SRS.md`, `docs/reference/`, and `diagrams/`.
+- **Options:**
+  1. Preserve committed reference paths in place and create the new `docs/eval/` and `docs/decisions/` folders from Chapter 8.1.
+  2. Move committed files into `docs/srs/` (breaks user-specified paths).
+- **Recommended & current conservative implementation:** Option 1 (no committed reference files moved or deleted). `docs/reference/desktop.ini` (accidentally committed Windows metadata file) was approved for removal by the project owner and deleted; `desktop.ini` is ignored in `.gitignore`.
+- **Frozen interfaces affected:** None.
+
+---
+
+## DEV-04 — Backend dependency version alignment with SRS Chapter 9.1
+
+- **Where:** Existing untracked `backend/requirements*.txt` (created before this audit) vs SRS Chapter 9.1/9.10.
+- **Issue:** The prior scaffold pinned older/incompatible versions (`uvicorn==0.29.0`, `ruff==0.4.2`, `mypy==1.8.0`, `pytest==8.2.0`, `import-linter==0.1.0`), omitted required runtime/dev packages, and had trailing literal `EOF` tokens causing syntax errors.
+- **Resolution:** Updated `backend/requirements.txt` and `backend/requirements-dev.txt` to match the exact SRS Chapter 9.1 verified pins. Verified on 2026-12-23 in `.venv` (CPython 3.13.18): all 108 packages resolved and installed cleanly via `uv pip install`.
+- **Frozen interfaces affected:** None.
+
+---
+
+## DEV-05 — System Python vs project `.venv` Python version
+
+- **Where:** SRS Chapter 9.1 & 42.1 (Python 3.13, sandbox 3.13.18) vs host default `python` (`3.12.4`).
+- **Issue:** The Windows host's default `python` on `PATH` is `3.12.4` (also noted as safe fallback in Ch 9.1).
+- **Resolution:** Created project `.venv` with `uv venv --python 3.13 .venv`, which installed `CPython 3.13.18` — matching the SRS sandbox version exactly. `backend/pyproject.toml` allows `>=3.12,<3.14` for developer convenience.
+- **Frozen interfaces affected:** None.
+
+---
+
+## DEV-06 — Removal of extra/misplaced agent node files
+
+- **Where:** Existing untracked `backend/app/agent/nodes/{error,meta,state}.py` vs SRS Chapter 8.1, Chapter 16, and Chapter 47.13.
+- **Issue:** W5 freezes the LangGraph agent at **exactly 8 nodes** (`load_and_sniff`, `understand`, `route`, `clarify_gate`, `act`, `human_gate`, `place`, `respond`). `recover` must stay a conditional-edge function in `app/agent/edges.py`, and `GenieState` belongs in `app/agent/state.py`.
+- **Resolution:** Removed empty stub files `backend/app/agent/nodes/{error,meta,state}.py` and created stubs at `backend/app/agent/{state,edges,graph}.py`.
+- **Frozen interfaces affected:** LangGraph topology (Ch 16–17, 46.4).
+
+---
+
+## DEV-07 — `Settings.token_pepper` default & startup validation
+
+- **Where:** SRS Chapter 42.4 (`TOKEN_PEPPER | Required: yes | Default (dev): none`) vs Chapter 42.4.1 (`.env.example` placeholder) and Ruff `S105` lint check.
+- **Issue:** A hard-coded non-empty default triggers `S105` and risks silently running production with a weak pepper. Conversely, making `token_pepper` strictly required with no default prevents importing `app.main` for OpenAPI generation when `.env` is absent.
+- **Recommended & current conservative implementation:** `token_pepper: str = Field(default="")`, with `Settings.validate_runtime()` called in `create_app()` which raises `ValueError` in `production` if `len(token_pepper) < 32` or if `enable_test_hooks` is `True`.
+- **Frozen interfaces affected:** `Settings` (Ch 42.4).
+
+---
+
+## DEV-08 — Frontend peer dependency conflict with `typescript@7.1.2`
+
+- **Where:** SRS Chapter 9.1 (`typescript 7.1.2`, `openapi-typescript 7.13.0`, `eslint` ecosystem).
+- **Issue:**
+  - `openapi-typescript@7.13.0` (latest on npm) declares `peerDependencies: { typescript: '^5.x' }`.
+  - `typescript-eslint@8.77.0` (latest on npm) declares `peerDependencies: { typescript: '>=4.8.4 <6.1.0' }`.
+  - Plain `npm install` fails with `ERESOLVE` when `typescript@7.1.2` is pinned.
+  - With `--legacy-peer-deps`, running `npx eslint .` crashes immediately with:
+    `Error: typescript-eslint does not support TS 7.0.`
+    (upstream issue `typescript-eslint/typescript-eslint#10940`).
+- **Options:**
+  1. Pin `typescript` to `5.9.x` (clean `npm install` with no `--legacy-peer-deps`; works with `openapi-typescript@7.13.0`, `typescript-eslint@8.77.0`, `vite@8.4.5`, and `vitest@5.1.2`; deviates from SRS Ch 9.1 `7.1.2`).
+  2. Keep `typescript@7.1.2` for `tsc` and install TypeScript 6 side-by-side (`npm:@typescript/ts6`) or use Biome/oxlint instead of `typescript-eslint`.
+- **Resolution:** Owner approved Option 1 (`5.9.x`) on 2026-12-23. Because npm has no final `5.9.0` release (only `5.9.2` and `5.9.3`), pinned `typescript` to `5.9.3` in `frontend/package.json` (plain `npm install`, `tsc`, `eslint`, `vitest`, and `vite build` all clean).
+- **Status:** **RESOLVED (2026-12-23).**
+- **Frozen interfaces affected:** Frontend toolchain only (no API/DB/MCP contract affected).

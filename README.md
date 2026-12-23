@@ -1,0 +1,99 @@
+# Twiggy Genie — Workflow 5
+
+AI-native food ordering platform built for **India AI Open, Round 2 — AI Engineer (Build)**.
+
+Twiggy Genie delivers three integrated pieces inside a single modular FastAPI service backed by PostgreSQL:
+
+1. **Twiggy Commerce API** — restaurants, menus, eligibility enforcement, carts, server-minted order confirmations, orders, and lazy status simulation.
+2. **Twiggy MCP Server (`/mcp`)** — remote Streamable HTTP MCP server with per-user Bearer token authentication exposing **exactly 8 public tools**.
+3. **Genie Web App** — React SPA with streaming chat, visible tool-call trace, live cart panel, and order tracking.
+
+> **Current status:** Phase 1 (Dataset and Database). See [progress](docs/progress.md) and [deviations](docs/deviations.md).
+
+## Reference Materials
+
+- Primary SRS: [docs/Twiggy_Genie_W5_Complete_SRS.md](docs/Twiggy_Genie_W5_Complete_SRS.md)
+- Architecture Summary: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Original Problem Statement: `docs/reference/`
+- Competition Dataset (read-only): `data/twiggy_genie_v1/` (120 restaurants, 3,000 dishes, 40 intents)
+- Mermaid Diagrams: `diagrams/`
+
+## Quick Start (Phase 0)
+
+### Prerequisites
+
+- Python 3.13 (3.12 safe fallback; see `docs/deviations.md` DEV-05)
+- Node.js LTS (22+) and npm
+- Docker & Docker Compose (for local PostgreSQL 16 and container builds)
+
+### Environment Setup
+
+```bash
+cp .env.example .env
+# Edit .env and set a random TOKEN_PEPPER (never commit .env)
+```
+
+Generate a `TOKEN_PEPPER`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+### Local Backend (development)
+
+```bash
+pip install --require-hashes -r backend/requirements-dev.lock
+docker compose up -d db
+cd backend
+alembic upgrade head
+python -m app.seed
+uvicorn app.main:app --reload --port 8000
+```
+
+Verify liveness:
+
+```bash
+curl http://localhost:8000/healthz
+# -> {"status":"ok"}
+```
+
+### Local Frontend (development)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### Docker Compose
+
+```bash
+docker compose up --build
+```
+
+- App: `http://localhost:8000/healthz`
+- PostgreSQL 16: `localhost:5432` (`twiggy`/`twiggy`, DB `twiggy`)
+
+## Development Commands
+
+| Command | Action |
+|---|---|
+| `make lint` | Run `ruff check`, `ruff format --check`, `mypy`, `lint-imports`, frontend `tsc` & `eslint` |
+| `make test` | Run backend pytest suite and frontend vitest suite |
+| `make docker-up` | Start PostgreSQL + app via Docker Compose |
+| `make docker-down` | Stop Docker Compose stack |
+| `make seed` | *(Phase 1+)* Run idempotent dataset seed |
+| `make contracts` | *(Phase 2+)* Regenerate `frontend/src/types/types.gen.ts` from OpenAPI |
+| `make eval` | *(Phase 9+)* Run live evaluation harness |
+
+## Test Token for Automated Evaluation
+
+*(To be implemented in Phase 2 — `POST /api/eval/token`)*
+
+## Evaluation Results
+
+*(To be populated in Phase 9 after running the harness against `intents.json`)*
+
+## Deployed URL
+
+*(To be populated in Phase 11 — note Render free tier sleeps after 15 minutes idle and may take ~60 s to wake; `/healthz` does not touch PostgreSQL.)*

@@ -1,0 +1,98 @@
+# Twiggy Genie — Progress Log
+
+Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
+
+---
+
+## Codex verification — 2026-12-23
+
+The earlier Phase 0 entry below is retained as historical context. Its open items and test results are superseded by this verification. No commit was created during verification. The initial working tree contained untracked implementation files and a deletion of `docs/reference/desktop.ini`. That deletion was preserved.
+
+### Phase 0 — Project skeleton and environment
+
+**Local Definition of Done passed.** The existing FastAPI factory, health route, settings, error catalogue, logging, request IDs, React shell, Docker stages and CI structure were retained. The audit corrected streamed body limits, middleware headers, exception scrubbing, SQLAlchemy's async dependency and generated OpenAPI types. Production rejects known pepper placeholders. It added hashed Python locks, CI database preparation and a credential-format scan.
+
+- Requirements covered here — FR-ENG-001 baseline, NFR-AVAIL-01 and NFR-MAINT-01 baseline. The broader engineering requirement remains subject to later phases.
+- `make lint test` passed in an isolated Linux snapshot with Python 3.13, Node 22 and PostgreSQL 16. Ruff, formatting, mypy, TypeScript and ESLint passed. Import-linter kept 4 contracts.
+- The forbidden SQLAlchemy import probe failed as expected with 3 contracts kept and 1 broken. The probe was removed.
+- Backend tests passed 23/23 with 89% line coverage. Frontend Vitest passed 1/1 and the production build passed.
+- Docker Compose built and served `/healthz` and the SPA with HTTP 200. Thirty subsequent health probes passed. An initial probe during startup ended prematurely.
+- Python dependency audit found no known vulnerabilities. npm audit reported zero vulnerabilities after the jsdom update. The repository credential-format scan passed.
+- Deviations — DEV-01 through DEV-08 describe earlier decisions. DEV-11 records dependency changes. Remote GitHub Actions execution has not been observed.
+
+### Phase 1 — Dataset import and database
+
+**Local Definition of Done passed.** The existing migration, 24 ORM models, seed loader and data tests were reviewed and retained. The audit added strict Pydantic source validation, required-file checks, full source-field comparison, distribution checks and idempotent checkpoint setup during application startup. The engine now uses the specified pool limits and recycling. ORM constraint names and cyclic foreign-key handling were aligned with the migration.
+
+- Requirements completed — FR-DATA-001, FR-DATA-002, FR-DATA-003 and the Phase 1 portion of NFR-INTEG-01.
+- TC-DATA-001 through TC-DATA-008 passed against PostgreSQL 16. Two seeds preserved 120 restaurants, 3,000 dishes and 3,133 allergen rows. All eight injected descriptions were flagged. Corrupted input aborted before writes.
+- Every stored source field and normalized allergen row was compared with the original data. `alembic check` reported no new upgrade operations. Checkpoint setup passed twice.
+- Final backend suite passed 23/23. `make lint test` also passed in the Linux snapshot. The rebuilt application ran its seed successfully inside Docker.
+- Deviations — DEV-09 records the 46-versus-47 base-name discrepancy. DEV-10 records the private MCP diagram label. Original dataset files and IDs remain unchanged.
+- Pending — Phase 2 authentication and profile. The specified `/readyz` dependency endpoint remains pending because 45.3 specifies no API changes. GitHub Actions has not been run remotely.
+- Commit — none created.
+
+---
+
+## Phase 0 — Project Skeleton and Environment
+
+- **Date:** 2026-12-23
+- **Status:** Implemented; **partially verified / awaiting owner decisions** (see Open Items below before starting Phase 1)
+- **Commit:** Uncommitted working tree changes (awaiting owner approval)
+
+### Repository Audit & Structural Corrections
+
+- Removed misplaced/duplicate empty folders: `backend/app/tests/`, `frontend/app/`, `dataset/`.
+- Removed out-of-spec agent node stubs (`backend/app/agent/nodes/{error,meta,state}.py`) to enforce W5's frozen 8-node graph (`DEV-06`).
+- Created missing Chapter 8 directories: `backend/migrations/versions/`, `backend/app/agent/llm/`, `backend/tests/{unit,contract,integration,agent,security,data,load,fakes}/`, `frontend/{public,src/{routes,features/*,contexts,types,styles},tests}/`, `docs/{eval,decisions}/`.
+- Preserved committed reference assets untouched: `data/twiggy_genie_v1/`, `diagrams/`, `docs/Twiggy_Genie_W5_Complete_SRS.md`, `docs/reference/` (`DEV-02`, `DEV-03`).
+- Removed literal trailing `EOF` heredoc artifacts from 19 prior Python stub files, `main.py`, `pyproject.toml`, and `requirements*.txt`.
+- Replaced old/incomplete `requirements*.txt` with exact SRS Chapter 9.1 pinned versions (`DEV-04`).
+- Added missing `.gitignore`, `README.md`, `ARCHITECTURE.md`, `docs/deviations.md`, and `docs/progress.md`.
+
+### Requirement IDs Addressed (Phase 0 baseline)
+
+- **FR-ENG-001** (baseline: repo layout, `.env.example`, `README.md`, `ARCHITECTURE.md`, CI workflow, lint/type/import-linter config)
+- **NFR-AVAIL-01** (`GET /healthz` makes no database calls — `TC-NFR-002`)
+- **NFR-MAINT-01** (`import-linter` contracts configured and negative-tested)
+- **TC-NFR-003** (docs and `.env.example` completeness test passing)
+- **TC-NFR-004** (backend lint/types/import-linter passing; frontend `eslint` blocked by `DEV-08`)
+- **TC-NFR-006** (baseline: all `ErrorCode` values registered in `ERROR_CATALOGUE`)
+- **TC-NFR-007** (structured JSON logging with `request_id` and secret scrubbing)
+
+### Verification Results (actual command outputs)
+
+- **Backend Python `.venv`:** CPython `3.13.18` created via `uv venv --python 3.13 .venv`; all 108 pinned packages from `backend/requirements.txt` and `backend/requirements-dev.txt` installed cleanly.
+- **`ruff check .`:** Passed (`All checks passed!`).
+- **`ruff format --check .`:** Passed (`47 files already formatted`).
+- **`mypy app tests`:** Passed (`Success: no issues found in 46 source files`).
+- **`lint-imports`:** Passed (`Contracts: 4 kept, 0 broken`; 2 expected warnings for Phase 5/6 ignored imports not yet present).
+- **`lint-imports` negative check:** Temporary `import sqlalchemy` in `app/policies/_neg_check.py` failed as expected (`Contracts: 3 kept, 1 broken`, exit code `1`); file removed immediately after.
+- **`pytest tests/ -v --cov=app --cov-report=term-missing`:** Passed (`10 passed in 0.92s`, **95% line coverage**).
+- **Frontend `tsc --noEmit`:** Passed (exit code `0`) after adding `src/vite-env.d.ts` and `@testing-library/dom`.
+- **Frontend `npx vitest run`:** Passed (`1 passed (1)` in `tests/App.test.tsx`).
+- **Frontend `npm run build`:** Passed (`dist/` built in `138ms` with Vite `8.4.5`).
+- **Frontend `npx eslint .`:** **FAILED** (exit code `2`) — `typescript-eslint` throws `Error: typescript-eslint does not support TS 7.0.` (`DEV-08`).
+- **Frontend plain `npm install`:** **FAILED** with `ERESOLVE` (`openapi-typescript@7.13.0` and `typescript-eslint@8.77.0` peer conflicts with `typescript@7.1.2`); installed with `--legacy-peer-deps` temporarily pending `DEV-08` decision.
+- **Node engine check (`[U]` in SRS 42.1 / 48.8):** `vite@8.4.5` requires `node: ^20.19.0 || >=22.12.0` (verified; host Node `v22.15.0` satisfies).
+- **`docker compose config -q`:** Passed (exit code `0`).
+- **`docker compose up`:** **NOT RUN** — Docker Desktop Linux engine is not currently running (`//./pipe/dockerDesktopLinuxEngine` not found).
+- **`make lint test`:** GNU `make` is not installed in Windows PowerShell; individual commands executed directly instead.
+
+### Deviations Recorded
+
+- `DEV-01` — Canonical error module path (`app/core/errors.py` vs `app/errors.py`).
+- `DEV-02` — Dataset path (`data/twiggy_genie_v1/` vs `dataset/` vs `backend/data/twiggy_genie_v1/`).
+- `DEV-03` — Committed reference paths kept in place (`docs/`, `diagrams/` vs `docs/srs/`).
+- `DEV-04` — Backend dependency pins aligned to SRS Ch 9.1.
+- `DEV-05` — Project `.venv` uses CPython 3.13.18 alongside host Python 3.12.4.
+- `DEV-06` — Extra/misplaced agent node stubs removed to enforce frozen 8-node graph.
+- `DEV-07` — `Settings.token_pepper` default & production fail-fast validation.
+- `DEV-08` — **OPEN:** `typescript@7.1.2` vs `openapi-typescript@7.13.0` / `typescript-eslint@8.77.0` peer conflict.
+
+### Open Items Before Approving Phase 0 / Starting Phase 1
+
+1. Decide **`DEV-08`** (`typescript@^5.9` recommended vs TS 6 side-by-side / alternate linter) so `frontend` installs cleanly without `--legacy-peer-deps` and `npm run lint` passes in CI.
+2. Start Docker Desktop if you want to verify `docker compose up --build` serving `/healthz` (and for Phase 1 PostgreSQL 16 integration tests).
+3. Confirm whether `docs/reference/desktop.ini` (accidentally tracked in git HEAD) may be removed.
+4. Note: `npm install --legacy-peer-deps` reported 2 high severity vulnerabilities in `frontend/` (to be reviewed/resolved once `DEV-08` is settled).

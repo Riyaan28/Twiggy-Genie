@@ -1,0 +1,72 @@
+[project]
+name = "twiggy-genie-backend"
+version = "0.1.0"
+description = "Twiggy Genie Workflow 5 backend (Phase 0 skeleton)"
+requires-python = ">=3.12,<3.14"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "TID", "S"]
+ignore = ["S101"] # pytest assertions
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"datetime.datetime.now".msg = "Use Clock (app.core.clock) instead of datetime.now()."
+"datetime.datetime.utcnow".msg = "Use Clock (app.core.clock) instead of datetime.utcnow()."
+
+[tool.ruff.lint.per-file-ignores]
+"app/core/clock.py" = ["TID251"]
+"tests/**" = ["S105", "S106", "S107", "TID251"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+exclude = ["migrations/versions/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra -q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/static/*", "tests/*"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture"
+type = "layers"
+layers = [
+    "app.api | app.mcp | app.agent | app.evaluation",
+    "app.services",
+    "app.repositories",
+    "app.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Services must not depend on presentation or orchestration layers"
+type = "forbidden"
+source_modules = ["app.services"]
+forbidden_modules = ["app.mcp", "app.agent", "app.api"]
+
+[[tool.importlinter.contracts]]
+name = "Policies must remain pure (no DB, HTTP, or FastAPI)"
+type = "forbidden"
+source_modules = ["app.policies"]
+forbidden_modules = ["sqlalchemy", "httpx", "fastapi"]
+
+[[tool.importlinter.contracts]]
+name = "MCP must not import API layer"
+type = "forbidden"
+source_modules = ["app.mcp"]
+forbidden_modules = ["app.api"]

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: twiggy
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: twiggy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U twiggy -d twiggy"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://twiggy:twiggy@localhost:5432/twiggy
+      TOKEN_PEPPER: ci-test-pepper-do-not-use-in-production-000000
+      ALLOWED_ORIGINS: http://localhost:5173
+      PUBLIC_BASE_URL: http://localhost:8000
+      DATASET_DIR: data/twiggy_genie_v1
+      ENABLE_TEST_HOOKS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install --require-hashes -r requirements-dev.lock
+      - name: Ruff check and format
+        working-directory: backend
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Type check (mypy)
+        working-directory: backend
+        run: mypy app tests
+      - name: Import boundary check (import-linter)
+        working-directory: backend
+        run: lint-imports
+      - name: Prepare PostgreSQL schema and dataset
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.seed
+      - name: Run pytest with coverage
+        working-directory: backend
+        run: pytest tests/ -q --cov=app --cov-report=term-missing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify generated OpenAPI types
+        run: |
+          npm ci --prefix frontend
+          bash scripts/gen_types.sh
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Type check
+        working-directory: frontend
+        run: npx tsc --noEmit
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test -- --run
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependency audit
+        working-directory: backend
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.lock
+      - name: Frontend dependency audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Scan for common credential formats
+        run: python scripts/scan_secrets.py
