@@ -8,7 +8,7 @@ Twiggy Genie delivers three integrated pieces inside a single modular FastAPI se
 2. **Twiggy MCP Server (`/mcp`)** — remote Streamable HTTP MCP server with per-user Bearer token authentication exposing **exactly 8 public tools**.
 3. **Genie Web App** — React SPA with streaming chat, visible tool-call trace, live cart panel, and order tracking.
 
-> **Current status:** Phase 1 (Dataset and Database). See [progress](docs/progress.md) and [deviations](docs/deviations.md).
+> **Current status:** Phase 2 (Authentication and Profile). See [progress](docs/progress.md) and [deviations](docs/deviations.md).
 
 ## Reference Materials
 
@@ -18,7 +18,7 @@ Twiggy Genie delivers three integrated pieces inside a single modular FastAPI se
 - Competition Dataset (read-only): `data/twiggy_genie_v1/` (120 restaurants, 3,000 dishes, 40 intents)
 - Mermaid Diagrams: `diagrams/`
 
-## Quick Start (Phase 0)
+## Quick Start
 
 ### Prerequisites
 
@@ -38,6 +38,8 @@ Generate a `TOKEN_PEPPER`:
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
+
+Put the generated value in `.env` before starting the app. Rotating the pepper invalidates all existing bearer tokens.
 
 ### Local Backend (development)
 
@@ -73,6 +75,14 @@ docker compose up --build
 
 - App: `http://localhost:8000/healthz`
 - PostgreSQL 16: `localhost:5432` (`twiggy`/`twiggy`, DB `twiggy`)
+
+### Authentication
+
+Use `POST /api/auth/signup` or `POST /api/auth/login` to obtain a session token.
+Send it as `Authorization: Bearer <token>` to `/api/me` and `/api/me/profile`.
+Use `POST /api/auth/logout` to revoke the presented token. The public
+`POST /api/eval/token` accepts `diet`, `city`, `allergens` and an optional `budget`.
+Personal tokens can be managed through `/api/me/tokens` using a session token.
 
 ## Development Commands
 

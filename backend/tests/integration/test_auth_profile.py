@@ -1,0 +1,306 @@
+"""Phase 2 API and persistence checks against the migrated PostgreSQL database."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.api.deps import auth_service, profile_service, token_service
+from app.core.clock import FakeClock, SystemClock
+from app.core.config import Settings
+from app.core.errors import AppError, ErrorCode
+from app.core.security import token_hash
+from app.db.engine import create_engine_from_url
+from app.main import create_app
+from app.models.identity import ApiToken, User, UserAllergen, UserProfile
+from app.services.auth import AuthService
+from app.services.profile import ProfileService
+
+PASSWORD = "an unusual test passphrase 314159"
+
+
+@dataclass
+class Harness:
+    client: httpx.AsyncClient
+    factory: async_sessionmaker[AsyncSession]
+    service: AuthService
+    users: list[UUID] = field(default_factory=list)
+
+    async def signup(self) -> tuple[dict[str, str], str]:
+        email = f"phase2-{uuid4().hex}@example.com"
+        response = await self.client.post(
+            "/api/auth/signup", json={"email": email, "password": PASSWORD, "name": "Test User"}
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        self.users.append(UUID(body["user"]["id"]))
+        return {"Authorization": f"Bearer {body['token']}"}, email
+
+    async def eval(self, **values: object) -> tuple[dict[str, str], httpx.Response]:
+        response = await self.client.post(
+            "/api/eval/token", json={"diet": "veg", "city": "Pune", **values}
+        )
+        assert response.status_code == 200, response.text
+        headers = {"Authorization": f"Bearer {response.json()['token']}"}
+        me = await self.client.get("/api/me", headers=headers)
+        assert me.status_code == 200
+        self.users.append(UUID(me.json()["user"]["id"]))
+        return headers, response
+
+
+@pytest.fixture
+async def auth_harness() -> AsyncIterator[Harness]:
+    settings = Settings(
+        app_env="test",
+        database_url=os.environ.get(
+            "DATABASE_URL", "postgresql+psycopg://twiggy:twiggy@localhost:5432/twiggy"
+        ),
+        token_pepper="test-only-pepper-0000000000000000000000000000",
+    )
+    engine = create_engine_from_url(settings.database_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    service = AuthService(factory, settings)
+    app = create_app(settings, manage_database=False)
+    app.dependency_overrides[auth_service] = lambda: service
+    app.dependency_overrides[profile_service] = lambda: ProfileService(factory)
+    app.dependency_overrides[token_service] = lambda: service.tokens
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        harness = Harness(client, factory, service)
+        try:
+            yield harness
+        finally:
+            async with factory.begin() as session:
+                await session.execute(delete(User).where(User.id.in_(harness.users)))
+            await engine.dispose()
+
+
+async def test_signup_login_logout_and_hash_storage(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, email = await h.signup()
+    raw = headers["Authorization"].split()[1]
+    async with h.factory() as session:
+        user = await session.get(User, h.users[0])
+        assert user and user.password_hash and user.password_hash.startswith("$argon2id$")
+        assert PASSWORD not in user.password_hash
+        token = await session.scalar(select(ApiToken).where(ApiToken.user_id == user.id))
+        assert token and token.token_hash == token_hash(raw, h.service.settings.token_pepper)
+        assert raw not in token.token_hash
+    duplicate = await h.client.post(
+        "/api/auth/signup", json={"email": f" {email.upper()} ", "password": PASSWORD, "name": "X"}
+    )
+    assert duplicate.status_code == 409
+    request_id = {"X-Request-ID": "test-login-comparison"}
+    wrong = await h.client.post(
+        "/api/auth/login", headers=request_id, json={"email": email, "password": "incorrect"}
+    )
+    missing = await h.client.post(
+        "/api/auth/login",
+        headers=request_id,
+        json={"email": "missing@example.com", "password": "incorrect"},
+    )
+    assert wrong.status_code == missing.status_code == 401
+    assert wrong.json()["error"] == missing.json()["error"]
+    login = await h.client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.status_code == 200
+    assert (await h.client.post("/api/auth/logout", headers=headers)).status_code == 204
+    rejected = await h.client.get("/api/me", headers=headers)
+    assert rejected.status_code == 401 and rejected.headers["www-authenticate"] == "Bearer"
+    assert (
+        await h.client.get("/api/me", headers={"Authorization": f"Bearer {login.json()['token']}"})
+    ).status_code == 200
+
+
+async def test_profile_validation_aliases_and_isolation(auth_harness: Harness) -> None:
+    h = auth_harness
+    first, _ = await h.signup()
+    second, _ = await h.signup()
+    patch = await h.client.patch(
+        "/api/me/profile",
+        headers=first,
+        json={
+            "name": "Updated",
+            "city": "Bengaluru",
+            "diet": "jain",
+            "lat": 12.97,
+            "lng": 77.59,
+            "address_text": "Door 4",
+            "default_budget": 500,
+            "allergens": ["Nuts", "milk", "unlisted"],
+        },
+    )
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["profile"]["allergens"] == ["dairy", "peanut", "tree_nut"]
+    assert patch.json()["warnings"] == ["Unrecognized allergen: unlisted"]
+    assert (await h.client.get("/api/me", headers=first)).json()["user"]["name"] == "Updated"
+    assert (await h.client.get("/api/me/profile", headers=second)).json()["profile"]["diet_unset"]
+    async with h.factory() as session:
+        rows = (
+            await session.scalars(
+                select(UserAllergen.allergen).where(UserAllergen.user_id == h.users[0])
+            )
+        ).all()
+        assert set(rows) == {"dairy", "peanut", "tree_nut"}
+        profile = await session.get(UserProfile, h.users[0])
+        assert profile and profile.allergens_raw == ["Nuts", "milk", "unlisted"]
+    for invalid in (
+        {"diet": "invalid"},
+        {"lat": 12},
+        {"lat": 1, "lng": 1},
+        {"default_budget": 49},
+        {"default_budget": 20001},
+        {"user_id": str(h.users[1])},
+    ):
+        assert (
+            await h.client.patch("/api/me/profile", headers=first, json=invalid)
+        ).status_code == 422
+    assert (
+        await h.client.patch("/api/me/profile", headers=first, json={"default_budget": None})
+    ).status_code == 200
+
+
+async def test_personal_tokens_limits_and_foreign_revocation(auth_harness: Harness) -> None:
+    h = auth_harness
+    first, _ = await h.signup()
+    second, _ = await h.signup()
+    created = []
+    for i in range(5):
+        result = await h.client.post(
+            "/api/me/tokens", headers=first, json={"label": f"token {i}", "ttl_days": 1}
+        )
+        assert result.status_code == 201
+        created.append(result.json())
+    assert (
+        await h.client.post("/api/me/tokens", headers=first, json={"label": "six"})
+    ).status_code == 409
+    personal = {"Authorization": f"Bearer {created[0]['token']}"}
+    assert (await h.client.get("/api/me", headers=personal)).status_code == 200
+    assert (
+        await h.client.post("/api/me/tokens", headers=personal, json={"label": "no"})
+    ).status_code == 403
+    listed = (await h.client.get("/api/me/tokens", headers=first)).json()
+    assert len(listed) == 5 and all("token" not in item for item in listed)
+    path = f"/api/me/tokens/{created[0]['id']}"
+    assert (await h.client.delete(path, headers=second)).status_code == 404
+    assert (await h.client.delete(path, headers=first)).status_code == 204
+    assert (await h.client.get("/api/me", headers=personal)).status_code == 401
+
+
+async def test_eval_contract_expiry_and_budget_bounds(auth_harness: Harness) -> None:
+    h = auth_harness
+    for budget in (1, 100000):
+        headers, response = await h.eval(budget=budget, allergens=["prawn", "未知"])
+        assert set(response.json()) == {"token"}
+        assert "%" in response.headers["x-twiggy-unrecognized-allergens"]
+        profile = (await h.client.get("/api/me/profile", headers=headers)).json()["profile"]
+        assert profile["default_budget"] == budget and profile["allergens"] == ["shellfish"]
+        assert (
+            await h.client.post("/api/me/tokens", headers=headers, json={"label": "no"})
+        ).status_code == 403
+    for invalid_budget in (0, 100001, 1.5, True):
+        assert (
+            await h.client.post(
+                "/api/eval/token", json={"diet": "veg", "city": "Pune", "budget": invalid_budget}
+            )
+        ).status_code == 422
+    clock = FakeClock(SystemClock().now())
+    h.service.clock = clock
+    h.service.tokens.clock = clock
+    clock.advance(seconds=86401)
+    assert (await h.client.get("/api/me", headers=headers)).status_code == 401
+
+
+async def test_eval_rate_limit_and_disabled(auth_harness: Harness) -> None:
+    h = auth_harness
+    h.service.settings.eval_token_enabled = False
+    assert (
+        await h.client.post("/api/eval/token", json={"diet": "veg", "city": "Pune"})
+    ).status_code == 404
+    h.service.settings.eval_token_enabled = True
+    # Invalid requests still consume the public endpoint's IP quota.
+    for _ in range(20):
+        assert (await h.client.post("/api/eval/token", json={"diet": "bad"})).status_code == 422
+    limited = await h.client.post("/api/eval/token", json={"diet": "veg", "city": "Pune"})
+    assert limited.status_code == 429 and int(limited.headers["retry-after"]) > 0
+
+
+async def test_session_expiry_and_scope(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    raw = headers["Authorization"].split()[1]
+    caller = await h.service.tokens.verify(raw, "mcp")
+    assert caller.user_id == str(h.users[0])
+    async with h.factory.begin() as session:
+        await session.execute(
+            update(ApiToken).where(ApiToken.user_id == h.users[0]).values(scopes=["api"])
+        )
+    with pytest.raises(AppError) as exc:
+        await h.service.tokens.verify(raw, "mcp")
+    assert exc.value.code == ErrorCode.FORBIDDEN_TOKEN_KIND
+    clock = FakeClock(SystemClock().now())
+    h.service.clock = clock
+    h.service.tokens.clock = clock
+    clock.advance(seconds=86401)
+    assert (await h.client.get("/api/me", headers=headers)).status_code == 401
+
+
+async def test_eval_capacity_and_retention(auth_harness: Harness) -> None:
+    h = auth_harness
+    first, _ = await h.eval()
+    async with h.factory.begin() as session:
+        await session.execute(
+            update(User)
+            .where(User.id == h.users[0])
+            .values(created_at=SystemClock().now() - timedelta(hours=49))
+        )
+    # A new issue sweeps old users and cascades their tokens.
+    second, _ = await h.eval()
+    assert (await h.client.get("/api/me", headers=first)).status_code == 401
+    async with h.factory() as session:
+        assert await session.get(User, h.users[0]) is None
+    h.service.settings.eval_user_cap = 1
+    result = await h.client.post("/api/eval/token", json={"diet": "veg", "city": "Pune"})
+    assert result.status_code == 503 and result.json()["error"]["code"] == "EVAL_CAPACITY"
+    assert (await h.client.get("/api/me", headers=second)).status_code == 200
+
+
+async def test_public_cities_and_request_limits(auth_harness: Harness) -> None:
+    h = auth_harness
+    cities = await h.client.get("/api/public/cities")
+    assert cities.status_code == 200
+    assert len(cities.json()) == 6
+    assert sum(row["restaurant_count"] for row in cities.json()) == 120
+    oversized = await h.client.post("/api/auth/signup", content=b"x" * 65537)
+    assert oversized.status_code == 413
+    for _ in range(5):
+        assert (await h.client.post("/api/auth/signup", json={})).status_code == 422
+    limited = await h.client.post("/api/auth/signup", json={})
+    assert limited.status_code == 429 and "retry-after" in limited.headers
+
+
+async def test_session_rotation_and_login_limit(auth_harness: Harness) -> None:
+    h = auth_harness
+    initial, email = await h.signup()
+    latest = None
+    for _ in range(10):
+        response = await h.client.post(
+            "/api/auth/login", json={"email": email, "password": PASSWORD}
+        )
+        assert response.status_code == 200
+        latest = response.json()["token"]
+    assert (await h.client.get("/api/me", headers=initial)).status_code == 401
+    assert latest is not None
+    assert (
+        await h.client.get("/api/me", headers={"Authorization": f"Bearer {latest}"})
+    ).status_code == 200
+    limited = await h.client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    assert limited.status_code == 429 and "retry-after" in limited.headers

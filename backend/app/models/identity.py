@@ -70,7 +70,7 @@ class UserProfile(Base):
             name="profile_diet_ck",
         ),
         CheckConstraint(
-            "default_budget BETWEEN 50 AND 20000",
+            "default_budget BETWEEN 1 AND 100000",
             name="profile_budget_ck",
         ),
         CheckConstraint("(lat IS NULL) = (lng IS NULL)", name="profile_latlng_ck"),

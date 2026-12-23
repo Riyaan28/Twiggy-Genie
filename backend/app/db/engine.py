@@ -23,6 +23,7 @@ def create_engine_from_url(database_url: str) -> AsyncEngine:
         max_overflow=2,
         pool_pre_ping=True,
         pool_recycle=300,
+        hide_parameters=True,
         connect_args={"prepare_threshold": None},
         future=True,
     )

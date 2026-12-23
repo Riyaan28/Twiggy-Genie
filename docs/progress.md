@@ -2,6 +2,39 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 2 — Authentication and profile · 2026-12-23
+
+**Local Phase 2 checks passed.** Implemented signup, login, logout, session and
+personal tokens, evaluation tokens, profile validation, canonical allergen storage,
+the shared `TokenService`, request limits and public city counts. The verifier
+returns a token-derived `CallerContext` and supports both API and MCP scopes.
+The MCP and SSE adapters are scheduled for later phases.
+
+- Requirements — FR-AUTH-001 through 008 and FR-PROFILE-001 through 005 for
+  the Phase 2 identity/profile surface. FR-AUTH-007 and FR-SEC-006 have
+  additional endpoint coverage scheduled as those features are implemented.
+- Tests — 37 backend tests passed, 87% line coverage. PostgreSQL 16 tests cover
+  signup/login/revocation, token expiry and limits, profile and token isolation,
+  evaluation bounds/capacity/retention, aliases, request limits and scope checks.
+  Argon2-cffi 25.1.0 defaults and configured Argon2id were verified as t=3,
+  m=65536 KiB, p=4. Unknown-account login verifies a valid dummy hash.
+- `make lint test` passed in Linux with Ruff, mypy, four import contracts,
+  TypeScript, ESLint, backend tests and one frontend test. `alembic check`
+  reported no new upgrade operations. The Docker build and SPA build passed.
+  Container smoke checks passed for health, signup, profile, logout and revoked
+  token rejection. Generated TypeScript API contracts were refreshed.
+- Files — `backend/app/services/{auth,profile,token_service}.py`, identity
+  repository, auth schemas and routers, security and rate-limit modules,
+  migration `0002_eval_budget`, integration and security tests, generated types,
+  README and ARCHITECTURE.md.
+- Decisions — DEV-12 records the owner-approved budget migration. DEV-13 records
+  the retention conflict and 48-hour purge. DEV-14 records optional profile
+  fields. Password deny-list attribution is in `docs/third-party-notices.md`.
+- Pending — MCP/SSE end-to-end authentication tests and commerce isolation tests
+  require their scheduled phases. The full remote GitHub Actions run has not
+  been observed. Phase 3 remains unstarted.
+- Commit — Phase 2 commit on `main` contains this record.
+
 ---
 
 ## Codex verification — 2026-12-23

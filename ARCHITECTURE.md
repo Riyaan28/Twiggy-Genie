@@ -47,6 +47,8 @@ Strict partial order enforced by `import-linter` (`backend/pyproject.toml`):
 | Constants & vocabularies | `backend/app/core/constants.py` |
 | Clock (only place calling `datetime.now`) | `backend/app/core/clock.py` |
 | Caller identity | `backend/app/core/context.py` (`CallerContext` + `ContextVar`) |
+| Bearer verification | `backend/app/services/token_service.py` (`TokenService`) |
+| Account and profile operations | `backend/app/services/auth.py`, `backend/app/services/profile.py` |
 | Shared Pydantic contracts | `backend/app/schemas/` |
 | Business policies (Phase 3+) | `backend/app/policies/` |
 | Tool registry (Phase 5+) | `backend/app/mcp/registry.py` |
@@ -61,3 +63,4 @@ Strict partial order enforced by `import-linter` (`backend/pyproject.toml`):
 - **`/healthz` touches no database** so uptime pings never burn Neon compute. The specified `/readyz` dependency check remains pending.
 - **Single Uvicorn worker** (`--workers 1`) for in-memory rate limiter and SSE fan-out consistency.
 - **Zero secrets in repo** — all keys and peppers come from environment variables; logs scrub `tg_`, `cnf_`, bearer tokens, and password fields.
+- The application requires a random `TOKEN_PEPPER` of at least 32 bytes at startup. Rotating it invalidates existing tokens.

@@ -10,7 +10,7 @@ MAX_QTY_PER_LINE: int = 20
 MAX_UNITS: int = 50
 SPEED_KMPH: float = 30.0
 CIRCUITY: float = 1.3
-MAX_REQUEST_BODY_BYTES: int = 1_048_576  # 1 MiB default body limit
+MAX_REQUEST_BODY_BYTES: int = 64 * 1024  # SRS JSON request limit
 
 DATASET_VERSION: str = "twiggy_genie_v1"
 

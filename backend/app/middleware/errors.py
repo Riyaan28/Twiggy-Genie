@@ -31,7 +31,14 @@ def register_exception_handlers(app: FastAPI) -> None:
             route=request.url.path,
             request_id=req_id,
         )
-        return JSONResponse(status_code=exc.http_status, content=exc.to_payload(req_id))
+        headers: dict[str, str] = {}
+        if exc.code == ErrorCode.UNAUTHENTICATED:
+            headers["WWW-Authenticate"] = "Bearer"
+        if exc.code == ErrorCode.RATE_LIMITED:
+            headers["Retry-After"] = str(exc.details.get("retry_after", 60))
+        return JSONResponse(
+            status_code=exc.http_status, content=exc.to_payload(req_id), headers=headers
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(

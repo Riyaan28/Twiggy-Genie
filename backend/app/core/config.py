@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -13,7 +14,7 @@ class Settings(BaseSettings):
     """Single source of truth for all runtime configuration."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(Path(__file__).resolve().parents[3] / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -101,6 +102,13 @@ class Settings(BaseSettings):
                 )
             if self.enable_test_hooks:
                 raise ValueError("ENABLE_TEST_HOOKS must be false in production.")
+
+    def validate_auth_startup(self) -> None:
+        """Require a configured pepper before serving authenticated requests."""
+        if len(self.token_pepper.encode()) < 32 or self.token_pepper.lower().startswith(
+            ("change-me", "dev-only")
+        ):
+            raise ValueError("Set TOKEN_PEPPER to at least 32 random bytes before startup.")
 
 
 @lru_cache(maxsize=1)

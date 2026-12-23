@@ -107,3 +107,35 @@ The Chapter 9 SQLAlchemy pin requires the `asyncio` extra for the async engine i
 - **Resolution:** Owner approved Option 1 (`5.9.x`) on 2026-12-23. Because npm has no final `5.9.0` release (only `5.9.2` and `5.9.3`), pinned `typescript` to `5.9.3` in `frontend/package.json` (plain `npm install`, `tsc`, `eslint`, `vitest`, and `vite build` all clean).
 - **Status:** **RESOLVED (2026-12-23).**
 - **Frozen interfaces affected:** Frontend toolchain only (no API/DB/MCP contract affected).
+---
+
+## DEV-12 — Evaluation budget storage
+
+FR-AUTH-006 permits integer budgets from 1 to 100000 while Chapter 11.4
+constrains the stored profile budget to 50–20000. The owner approved widening
+the database constraint in migration `0002_eval_budget`. Normal profile PATCH
+continues to enforce 50–20000 or null. The downgrade rejects out-of-range
+stored values until they are explicitly resolved.
+
+## DEV-13 — Evaluation retention
+
+FR-AUTH-008 and Chapter 44.7 describe deleting expired evaluation users, while
+the privacy retention table specifies a 48-hour purge after creation. The
+startup and issue sweeps retain records until 48 hours, count only live tokens
+toward capacity, and reject expired tokens immediately. Audit rows older than
+30 days are pruned in the same sweep. Checkpoint pruning remains for the agent phase.
+
+## DEV-14 — Optional profile fields
+
+Chapter 36.3 mentions optional `spice_pref`, and the UI description mentions
+editing it. Chapter 11.4 has no corresponding profile column and
+FR-PROFILE-001 does not list it in PATCH. No schema column is added. The optional
+field is omitted and unsupported PATCH fields are rejected. `usual_orders` is
+empty until preference memory is implemented. Revisit the UI contract in its
+scheduled phase.
+
+## DEV-15 — Public city count rate limit
+
+Chapter 20.3 marks public endpoints as rate limited, while Chapter 24.2 gives
+no limit for city counts. The public city endpoint uses 300 requests per minute
+per IP, matching the general REST limit in Chapter 24.2.
