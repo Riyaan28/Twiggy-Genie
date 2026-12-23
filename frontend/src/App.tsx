@@ -1,8 +1,114 @@
-export function App() {
-  return (
-    <main className="shell">
-      <h1>Twiggy Genie</h1>
-      <p>Phase 0 skeleton is running. Conversational ordering UI arrives in Phases 3–7.</p>
-    </main>
-  );
+import { useEffect, useState } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
+import type { components } from "./types/types.gen";
+import { api } from "./services/api";
+
+type Restaurant = components["schemas"]["RestaurantView"];
+type Menu = components["schemas"]["MenuView"];
+const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
+
+function Browse({ token }: { token: string }) {
+  const [city, setCity] = useState("");
+  const [cuisine, setCuisine] = useState("");
+  const [query, setQuery] = useState("");
+  const [vegOnly, setVegOnly] = useState(false);
+  const [price, setPrice] = useState("");
+  const [spice, setSpice] = useState("");
+  const [results, setResults] = useState<Restaurant[]>([]);
+  const [warning, setWarning] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ profile: { city: string | null } }>("/api/me", token, { signal: controller.signal })
+      .then(data => setCity(current => current || data.profile?.city || "Pune"))
+      .catch(() => { if (!controller.signal.aborted) setCity("Pune"); });
+    return () => controller.abort();
+  }, [token]);
+  useEffect(() => {
+    if (!city) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ city, limit: "25" });
+    if (cuisine) params.set("cuisine", cuisine);
+    if (query) params.set("dish_query", query);
+    if (vegOnly) params.set("veg_only", "true");
+    if (price) params.set("max_price", price);
+    if (spice) params.set("spice_min", spice);
+    api<{ restaurants: Restaurant[]; warnings: string[] }>("/api/restaurants?" + params, token, { signal: controller.signal })
+      .then(data => { setResults(data.restaurants); setWarning(data.warnings.join(", ")); })
+      .catch(error => { if (!controller.signal.aborted) setWarning(String(error)); });
+    return () => controller.abort();
+  }, [city, cuisine, query, vegOnly, price, spice, token]);
+  return <section><h2>Browse restaurants</h2>
+    <label>City <select value={city} onChange={e => setCity(e.target.value)}>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
+    <label>Cuisine <select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="">All</option>
+      {["South Indian","Chinese","Street Food","Healthy","North Indian","Seafood","Biryani","Desserts"].map(c => <option key={c}>{c}</option>)}</select></label>
+    <label>Dish <input value={query} onChange={e => setQuery(e.target.value)} maxLength={60} /></label>
+    <label><input type="checkbox" checked={vegOnly} onChange={e => setVegOnly(e.target.checked)} /> Vegetarian</label>
+    <label>Max price ₹ <input type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} /></label>
+    <label>Minimum spice <select value={spice} onChange={e => setSpice(e.target.value)}><option value="">Any</option>
+      {[0,1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+    {warning && <p role="status">{warning}</p>}
+    <div className="cards">{results.map(r => <article key={r.id}><h3><Link to={"/restaurants/" + r.id}>{r.name}</Link></h3>
+      <p>{r.cuisine} · {r.rating} ★ · {r.travel_minutes} min travel</p><p>{r.description}</p></article>)}</div>
+  </section>;
 }
+
+function MenuPage({ token }: { token: string }) {
+  const { id } = useParams();
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [eligibleOnly, setEligibleOnly] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (eligibleOnly) params.set("eligible_only", "true");
+    api<Menu>("/api/restaurants/" + encodeURIComponent(id ?? "") + "/menu?" + params, token, { signal: controller.signal })
+      .then(setMenu).catch(e => { if (!controller.signal.aborted) setError(String(e)); });
+    return () => controller.abort();
+  }, [id, token, query, eligibleOnly]);
+  return <section><Link to="/restaurants">Back to restaurants</Link>{error && <p role="alert">{error}</p>}
+    <label>Find dish <input value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
+    <label><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Eligible only</label>
+    {menu && <><h2>{menu.restaurant.name}</h2><div className="cards">{menu.dishes.map(d =>
+      <article key={d.id}><h3>{d.name}</h3><p>₹{d.price} · {d.eta_minutes} min · Spice {d.spice_level}/5</p>
+        <p>{d.eligible ? "Suits your profile" : d.blocked_by.map(b => b.code + (b.allergen ? ": " + b.allergen : "")).join(", ")}</p>
+        <p>{d.allergens.join(", ") || "No declared allergens"}</p></article>)}</div></>}</section>;
+}
+
+function Workspace() {
+  const [token, setToken] = useState(() => { try { return sessionStorage.getItem("twiggy-token") ?? ""; } catch { return ""; } });
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [signup, setSignup] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const result = await api<{token: string}>("/api/auth/" + (signup ? "signup" : "login"), "", {
+        method: "POST", body: JSON.stringify({ email, password, ...(signup ? { name } : {}) })
+      });
+      try { sessionStorage.setItem("twiggy-token", result.token); } catch { /* memory remains available */ }
+      setToken(result.token); setPassword(""); setError("");
+    } catch (e) { setError(String(e)); }
+  }
+  async function logout() {
+    try { await api("/api/auth/logout", token, { method: "POST" }); } finally {
+      try { sessionStorage.removeItem("twiggy-token"); } catch { /* unavailable */ }
+      setToken("");
+    }
+  }
+  return <main className="shell"><header><h1>Twiggy Genie</h1>{token && <nav><Link to="/restaurants">Browse</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</header>
+    {!token ? <form onSubmit={e => void submit(e)}><h2>{signup ? "Create account" : "Sign in"}</h2>
+      {signup && <label>Name <input required value={name} onChange={e => setName(e.target.value)} /></label>}
+      <label>Email <input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Password <input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+      <button>{signup ? "Sign up" : "Sign in"}</button><button type="button" onClick={() => setSignup(!signup)}>{signup ? "Sign in instead" : "Create account"}</button>
+      {error && <p role="alert">{error}</p>}</form> :
+      <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} />
+        <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
+  </main>;
+}
+
+export function App() { return <BrowserRouter><Workspace /></BrowserRouter>; }

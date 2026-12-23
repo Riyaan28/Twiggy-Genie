@@ -8,10 +8,12 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agent.checkpointer import open_checkpointer
 from app.api.routers.auth import router as auth_router
+from app.api.routers.catalogue import router as catalogue_router
 from app.api.routers.eval import router as eval_router
 from app.api.routers.health import router as health_router
 from app.api.routers.me import router as me_router
@@ -84,8 +86,18 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(me_router)
     application.include_router(eval_router)
     application.include_router(public_router)
+    application.include_router(catalogue_router)
 
     if (STATIC_DIR / "index.html").is_file():
+
+        @application.get("/restaurants", include_in_schema=False)
+        async def browse_spa() -> FileResponse:
+            return FileResponse(STATIC_DIR / "index.html")
+
+        @application.get("/restaurants/{restaurant_id}", include_in_schema=False)
+        async def menu_spa(restaurant_id: str) -> FileResponse:
+            return FileResponse(STATIC_DIR / "index.html")
+
         application.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="spa")
 
     get_logger("app.main").info("app_initialized", env=cfg.app_env)

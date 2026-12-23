@@ -179,6 +179,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["search_api_restaurants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_restaurants__rid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Menu */
+        get: operations["menu_api_restaurants__rid__menu_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dishes */
+        get: operations["dishes_api_dishes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -205,6 +273,15 @@ export interface components {
              */
             expires_at: string;
         };
+        /** Block */
+        Block: {
+            /** Code */
+            code: string;
+            /** Allergen */
+            allergen?: string | null;
+            /** Detail */
+            detail?: string | null;
+        };
         /** CityView */
         CityView: {
             /**
@@ -214,6 +291,42 @@ export interface components {
             city: "Bengaluru" | "Mumbai" | "Delhi" | "Hyderabad" | "Chennai" | "Pune";
             /** Restaurant Count */
             restaurant_count: number;
+        };
+        /** DishSearchView */
+        DishSearchView: {
+            /** Dishes */
+            dishes: components["schemas"]["DishView"][];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** DishView */
+        DishView: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Name */
+            name: string;
+            /** Veg Type */
+            veg_type: string;
+            /** Jain Friendly */
+            jain_friendly: boolean;
+            /** Spice Level */
+            spice_level: number;
+            /** Allergens */
+            allergens: string[];
+            /** Price */
+            price: number;
+            /** Prep Minutes */
+            prep_minutes: number;
+            /** Rating */
+            rating: number;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /** Eligible */
+            eligible: boolean;
+            /** Blocked By */
+            blocked_by: components["schemas"]["Block"][];
         };
         /** EvalRequest */
         EvalRequest: {
@@ -257,6 +370,18 @@ export interface components {
             flags: {
                 [key: string]: boolean;
             };
+        };
+        /** MenuView */
+        MenuView: {
+            restaurant: components["schemas"]["RestaurantView"];
+            /** Dishes */
+            dishes: components["schemas"]["DishView"][];
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Warnings */
+            warnings?: string[];
         };
         /** PersonalTokenCreated */
         PersonalTokenCreated: {
@@ -355,6 +480,58 @@ export interface components {
             }[];
             /** Diet Unset */
             diet_unset: boolean;
+        };
+        /** RestaurantView */
+        RestaurantView: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** City */
+            city: string;
+            /** Cuisine */
+            cuisine: string;
+            /** Rating */
+            rating: number;
+            /** Price Band */
+            price_band: number;
+            /** Is Open */
+            is_open: boolean;
+            /** Outside Listed Hours */
+            outside_listed_hours: boolean;
+            /** Open Hours */
+            open_hours: string;
+            /** Distance Km */
+            distance_km: number;
+            /** Travel Minutes */
+            travel_minutes: number;
+            /**
+             * Eta Basis
+             * @enum {string}
+             */
+            eta_basis: "exact_address" | "city_centroid_fallback";
+            /** Description */
+            description: string;
+            /** Matching Dishes */
+            matching_dishes: components["schemas"]["DishView"][];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** SearchView */
+        SearchView: {
+            /** Restaurants */
+            restaurants: components["schemas"]["RestaurantView"][];
+            /** Applied Filters */
+            applied_filters: {
+                [key: string]: unknown;
+            };
+            /**
+             * Delivery Basis
+             * @enum {string}
+             */
+            delivery_basis: "exact_address" | "city_centroid_fallback";
+            /** Warnings */
+            warnings: string[];
         };
         /** SignupRequest */
         SignupRequest: {
@@ -709,6 +886,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CityView"][];
+                };
+            };
+        };
+    };
+    search_api_restaurants_get: {
+        parameters: {
+            query?: {
+                city?: ("Bengaluru" | "Mumbai" | "Delhi" | "Hyderabad" | "Chennai" | "Pune") | null;
+                max_price?: number | null;
+                spice_min?: number | null;
+                spice_max?: number | null;
+                cuisine?: string | null;
+                veg_only?: boolean | null;
+                min_rating?: number | null;
+                max_eta_minutes?: number | null;
+                dish_query?: string | null;
+                open_only?: boolean;
+                exclude_allergens?: string[];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detail_api_restaurants__rid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    menu_api_restaurants__rid__menu_get: {
+        parameters: {
+            query?: {
+                veg_type?: ("veg" | "egg" | "nonveg") | null;
+                max_price?: number | null;
+                spice_min?: number | null;
+                spice_max?: number | null;
+                q?: string | null;
+                eligible_only?: boolean;
+            };
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dishes_api_dishes_get: {
+        parameters: {
+            query?: {
+                city?: ("Bengaluru" | "Mumbai" | "Delhi" | "Hyderabad" | "Chennai" | "Pune") | null;
+                max_price?: number | null;
+                spice_min?: number | null;
+                spice_max?: number | null;
+                q?: string | null;
+                veg_type?: ("veg" | "egg" | "nonveg") | null;
+                max_eta_minutes?: number | null;
+                limit?: number;
+                exclude_allergens?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DishSearchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

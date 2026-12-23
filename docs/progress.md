@@ -2,6 +2,30 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 3 — Catalogue and eligibility · 2026-12-23
+
+Implemented authenticated restaurant search, detail, menus and dish search.
+The shared pure eligibility policy checks allergens, diet, availability and price.
+ETA uses Haversine travel time and the profile location or city centroid.
+Opening hours are advisory unless strict mode is enabled. Descriptions are
+rebuilt from structured fields. Browse and menu pages support filtering and
+display eligibility reasons.
+
+- Requirements covered — FR-REST-001–005, FR-MENU-001–003, and the catalogue
+  portions of FR-SEC-001/002 and FR-PROFILE-004.
+- Files — `policies/eligibility.py`, `policies/eta.py`, catalogue repository,
+  service, schemas and router, React browse/menu pages, generated API types.
+- Verification — 42 backend tests and 2 frontend tests passed. The independent
+  oracle checked all 3,000 dishes across five diet settings and seven allergens.
+  PostgreSQL integration covered filters, location fallback, menu safety and
+  sanitized descriptions. Ruff, mypy, import-linter, TypeScript and ESLint passed.
+  Linux `make lint test` and generated type comparison passed. Docker build,
+  authenticated search and SPA deep-link smoke checks passed.
+- Pending — TC-ELG-008/009 require the Phase 4 write path and its defence-in-depth
+  tests. Cart actions and ordering remain scheduled for Phase 4.
+- Deviations — no new specification deviations recorded.
+- Commit — Phase 3 implementation and this progress record are pushed together.
+
 ## Phase 2 — Authentication and profile · 2026-12-23
 
 **Local Phase 2 checks passed.** Implemented signup, login, logout, session and

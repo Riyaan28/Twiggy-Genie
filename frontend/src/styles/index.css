@@ -18,3 +18,12 @@ body {
   border-radius: 12px;
   border: 1px solid #e5e7eb;
 }
+
+.shell { max-width: 1080px; margin: 2rem auto; }
+header, nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+label { display: inline-flex; gap: .5rem; margin: .5rem; align-items: center; }
+input, select, button { font: inherit; padding: .5rem; border: 1px solid #cbd5e1; border-radius: 6px; }
+button { cursor: pointer; background: #fff7ed; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+article { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem; }
+a { color: #9a3412; }

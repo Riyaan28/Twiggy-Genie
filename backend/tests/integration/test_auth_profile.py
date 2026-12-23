@@ -14,6 +14,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import auth_service, profile_service, token_service
+from app.api.routers.catalogue import catalog_service
 from app.core.clock import FakeClock, SystemClock
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
@@ -22,6 +23,7 @@ from app.db.engine import create_engine_from_url
 from app.main import create_app
 from app.models.identity import ApiToken, User, UserAllergen, UserProfile
 from app.services.auth import AuthService
+from app.services.catalogue import CatalogService
 from app.services.profile import ProfileService
 
 PASSWORD = "an unusual test passphrase 314159"
@@ -72,6 +74,7 @@ async def auth_harness() -> AsyncIterator[Harness]:
     app.dependency_overrides[auth_service] = lambda: service
     app.dependency_overrides[profile_service] = lambda: ProfileService(factory)
     app.dependency_overrides[token_service] = lambda: service.tokens
+    app.dependency_overrides[catalog_service] = lambda: CatalogService(factory, settings)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -304,3 +307,83 @@ async def test_session_rotation_and_login_limit(auth_harness: Harness) -> None:
     ).status_code == 200
     limited = await h.client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
     assert limited.status_code == 429 and "retry-after" in limited.headers
+
+
+async def test_catalogue_search_menu_and_safety(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    assert (await h.client.get("/api/restaurants?city=Pune")).status_code == 401
+    assert (
+        await h.client.get("/api/restaurants?city=Atlantis", headers=headers)
+    ).status_code == 422
+    assert (await h.client.get("/api/restaurants?limit=1000", headers=headers)).status_code == 422
+    assert (await h.client.get("/api/restaurants?typo=1", headers=headers)).status_code == 422
+    await h.client.patch(
+        "/api/me/profile",
+        headers=headers,
+        json={"city": "Pune", "diet": "veg", "allergens": ["nuts"]},
+    )
+    response = await h.client.get(
+        "/api/restaurants?city=Pune&open_only=false&limit=25", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    restaurants = response.json()["restaurants"]
+    assert len(restaurants) == 20
+    assert all(r["city"] == "Pune" and len(r["matching_dishes"]) <= 5 for r in restaurants)
+    assert any(not r["is_open"] for r in restaurants)
+    menu = await h.client.get("/api/restaurants/R001/menu", headers=headers)
+    assert menu.status_code == 200
+    assert len(menu.json()["dishes"]) == 25
+    for dish in menu.json()["dishes"]:
+        if dish["eligible"]:
+            assert dish["veg_type"] == "veg"
+            assert not set(dish["allergens"]) & {"peanut", "tree_nut"}
+    assert (await h.client.get("/api/restaurants/R999", headers=headers)).status_code == 404
+    dishes = await h.client.get(
+        "/api/dishes?city=Pune&exclude_allergens=milk&limit=25", headers=headers
+    )
+    assert dishes.status_code == 200
+    assert all(
+        d["eligible"] and not set(d["allergens"]) & {"dairy", "peanut", "tree_nut"}
+        for d in dishes.json()["dishes"]
+    )
+    detail = await h.client.get("/api/restaurants/R007", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["description"] == (
+        f"{detail.json()['cuisine']} favourites in {detail.json()['city']}, cooked fresh."
+    )
+
+
+async def test_catalogue_combined_filters_and_location(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    await h.client.patch(
+        "/api/me/profile",
+        headers=headers,
+        json={"city": "Pune", "diet": "nonveg", "lat": 18.5116, "lng": 73.8745},
+    )
+    result = await h.client.get(
+        "/api/restaurants",
+        headers=headers,
+        params={
+            "city": "Pune",
+            "cuisine": "south indian",
+            "veg_only": "true",
+            "max_price": 300,
+            "spice_min": 3,
+            "spice_max": 4,
+            "max_eta_minutes": 45,
+            "limit": 25,
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["delivery_basis"] == "exact_address"
+    for restaurant in result.json()["restaurants"]:
+        assert restaurant["cuisine"] == "South Indian"
+        for dish in restaurant["matching_dishes"]:
+            assert dish["eligible"] and dish["veg_type"] == "veg"
+            assert dish["price"] <= 300 and 3 <= dish["spice_level"] <= 4
+            assert dish["eta_minutes"] <= 45
+    fallback = await h.client.get("/api/restaurants?city=Mumbai&limit=25", headers=headers)
+    assert fallback.json()["delivery_basis"] == "city_centroid_fallback"
+    assert all(r["eta_basis"] == "city_centroid_fallback" for r in fallback.json()["restaurants"])
