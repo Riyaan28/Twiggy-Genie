@@ -1,0 +1,23 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Svc as CartService
+  participant Pol as is_eligible
+  participant DB
+  SPA->>API: POST /api/cart/items {dish_id, quantity, mode}
+  API->>Svc: add(caller, dish_id, qty, mode)
+  Svc->>DB: dish, restaurant, current cart (lock row)
+  alt unknown dish
+    Svc-->>API: DISH_NOT_FOUND 404
+  else different restaurant and not start_new_cart
+    Svc-->>API: CART_RESTAURANT_MISMATCH 409
+  else
+    Svc->>Pol: is_eligible(dish, profile, cart.extra_allergens)
+    alt blocked
+      Svc-->>API: ALLERGEN_BLOCKED or DIET_BLOCKED 409
+    else eligible and open
+      Svc->>DB: upsert cart_items, cart.version += 1, supersede ISSUED confirmations
+      Svc-->>API: CartView
+      API-->>SPA: 200
+    end
+  end

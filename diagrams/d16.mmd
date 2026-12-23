@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> PLACED: place_order
+  PLACED --> ACCEPTED: time
+  ACCEPTED --> PREPARING: time
+  PREPARING --> OUT_FOR_DELIVERY: time
+  OUT_FOR_DELIVERY --> DELIVERED: time
+  PLACED --> CANCELLED: user cancel
+  ACCEPTED --> CANCELLED: user cancel
+  DELIVERED --> [*]
+  CANCELLED --> [*]

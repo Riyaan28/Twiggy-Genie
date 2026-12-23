@@ -1,0 +1,14 @@
+stateDiagram-v2
+  [*] --> ISSUED: preview ok
+  ISSUED --> CONSUMED: atomic claim and commit
+  ISSUED --> SUPERSEDED: newer preview for same cart
+  ISSUED --> STALE: cart edited
+  ISSUED --> EXPIRED: time passes
+  CONSUMED --> [*]
+  SUPERSEDED --> [*]
+  STALE --> [*]
+  EXPIRED --> [*]
+  note right of ISSUED
+    A failed placement rolls back the claim,
+    so the row stays ISSUED until expiry.
+  end note

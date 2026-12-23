@@ -1,0 +1,10 @@
+flowchart TB
+  S[Request] --> H{Authorization Bearer present?}
+  H -->|no, public route| P[Public handler: eval token, group link, health]
+  H -->|no, protected| X1[401 UNAUTHENTICATED]
+  H -->|yes| V[TokenVerifier: HMAC lookup]
+  V -->|not found, revoked or expired| X2[401]
+  V -->|valid| C[CallerContext: user_id, kind, scopes]
+  C --> K{kind and scope allow the route?}
+  K -->|no, e.g. eval token on /api/me/tokens| X3[403 or 404]
+  K -->|yes| R[Handler: every repository call filters by user_id]

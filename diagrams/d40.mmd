@@ -1,0 +1,16 @@
+sequenceDiagram
+  participant Ext
+  participant MCP as /mcp
+  participant Reg as ToolRegistry
+  participant Svc as CatalogueService
+  participant DB
+  Ext->>MCP: tools/call search_restaurants {city, veg_only, max_price}
+  MCP->>Reg: validate arguments (pydantic, extra forbidden)
+  alt invalid
+    MCP-->>Ext: isError with VALIDATION_ERROR body
+  else valid
+    Reg->>Svc: search(caller, filters)
+    Svc->>DB: parameterised query, profile applied
+    Svc-->>Reg: restaurants
+    Reg-->>Ext: structuredContent and text summary
+  end

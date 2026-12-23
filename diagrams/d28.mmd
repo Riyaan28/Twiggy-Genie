@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Svc as CatalogueService
+  participant Pol as policies.is_eligible
+  participant DB
+  SPA->>API: GET /api/restaurants/R007/menu
+  API->>Svc: menu(caller, R007)
+  Svc->>DB: restaurant, dishes (available flag), user diet and allergens
+  alt unknown restaurant
+    Svc-->>API: RESTAURANT_NOT_FOUND
+    API-->>SPA: 404
+  else found
+    loop each dish
+      Svc->>Pol: is_eligible(dish, profile, extra_allergens)
+      Pol-->>Svc: ok or reasons
+    end
+    Svc-->>API: dishes with eligibility badges
+    API-->>SPA: 200
+  end

@@ -1,0 +1,18 @@
+sequenceDiagram
+  participant H as Harness (CLI or /dev/eval)
+  participant API
+  participant Genie
+  participant DB
+  participant Or as Independent oracle
+  H->>API: POST /api/eval/token per intent
+  loop 40 intents (at least 25)
+    H->>API: POST /conversations then /turns with the intent text
+    API-->>H: SSE events and final state
+    opt gate pending and intent requires placing
+      H->>API: POST /turns decision approve (high_value_ack when asked)
+    end
+    H->>DB: read cart, orders, tool_audit for this eval user
+    H->>Or: check expect keys (diet, allergen, budget, confirm_before_order, ...)
+    Or-->>H: pass or fail with reasons
+  end
+  H->>H: metrics and result JSON, write evaluation_runs rows

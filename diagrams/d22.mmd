@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor U as User
+  participant SPA
+  participant API
+  participant Svc as AuthService
+  participant DB
+  U->>SPA: name, email, password
+  SPA->>API: POST /api/auth/signup
+  API->>API: validate schema (email, password length 10 to 128), rate limit per IP
+  API->>Svc: signup(email, password)
+  Svc->>DB: SELECT user by lower(email)
+  alt email exists
+    Svc-->>API: EMAIL_TAKEN
+    API-->>SPA: 409
+  else new
+    Svc->>Svc: Argon2id hash (never logged)
+    Svc->>DB: INSERT users, INSERT api_tokens (kind session, HMAC hash only)
+    Svc-->>API: user, raw tg_ token (once)
+    API-->>SPA: 201 {user, token, expires_at}
+    SPA->>SPA: keep token in memory and sessionStorage
+  end

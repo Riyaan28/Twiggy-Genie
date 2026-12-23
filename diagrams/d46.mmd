@@ -1,0 +1,23 @@
+sequenceDiagram
+  participant Node as understand or respond
+  participant LC as LlmClient
+  participant P1 as Primary provider
+  participant P2 as Fallback provider
+  Node->>LC: invoke(structured request, timeout 20 s)
+  LC->>P1: call
+  alt 429 or 5xx or timeout
+    LC->>P2: same request (LLM_PROVIDER_ORDER)
+    alt also fails
+      LC-->>Node: LLM_UNAVAILABLE
+      alt node is understand
+        Node->>Node: lexicon-only intent for safe verbs, else ask user to retry
+      else node is respond
+        Node->>Node: deterministic template from facts
+      end
+    else ok
+      P2-->>LC: response
+    end
+  else ok
+    P1-->>LC: response
+  end
+  LC->>LC: record provider, latency, tokens

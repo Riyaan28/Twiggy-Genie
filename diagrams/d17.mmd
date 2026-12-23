@@ -1,0 +1,9 @@
+flowchart LR
+  MIC[Microphone] --> SR["Browser SpeechRecognition<br/>(vendor cloud in Chromium)"]
+  SR -->|final transcript text| UI[Chat composer]
+  UI -->|"POST /turns {text, input_mode: voice}"| API[Turns endpoint]
+  API --> G[Genie graph: identical path to typed text]
+  G -->|SSE token and preview events| UI
+  UI --> TTS["Browser speechSynthesis<br/>reads reply and preview"]
+  TTS --> SPK[Speaker]
+  UI -. optional, disabled by default .-> STT["POST /api/voice/transcribe<br/>(VOICE_SERVER_STT=true)"]

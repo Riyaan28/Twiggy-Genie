@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as User A token
+  participant API
+  participant Repo
+  participant DB
+  A->>API: GET /api/orders/{order of user B}
+  API->>Repo: get_order(caller=A, id)
+  Repo->>DB: SELECT ... WHERE id = :id AND user_id = :A
+  DB-->>Repo: 0 rows
+  Repo-->>API: not found
+  API-->>A: 404 ORDER_NOT_FOUND (same body as a nonexistent order)

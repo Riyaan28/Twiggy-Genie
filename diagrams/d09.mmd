@@ -1,0 +1,54 @@
+erDiagram
+  USERS ||--o{ CARTS : "one ACTIVE"
+  USERS ||--o{ ORDER_CONFIRMATIONS : "bound to"
+  USERS ||--o{ ORDERS : places
+  RESTAURANTS ||--o{ CARTS : "bound to"
+  RESTAURANTS ||--o{ ORDERS : fulfils
+  CARTS ||--o{ CART_ITEMS : contains
+  DISHES ||--o{ CART_ITEMS : "referenced by"
+  CARTS ||--o{ ORDER_CONFIRMATIONS : "previewed as"
+  ORDER_CONFIRMATIONS ||--o| ORDERS : "consumed into"
+  ORDERS ||--o{ ORDER_ITEMS : snapshots
+  ORDERS ||--o{ ORDER_EVENTS : history
+  CARTS {
+    uuid id PK
+    uuid user_id FK
+    text restaurant_id FK
+    int version
+    text status
+  }
+  CART_ITEMS {
+    uuid cart_id FK
+    text dish_id FK
+    int quantity
+    int unit_price
+  }
+  ORDER_CONFIRMATIONS {
+    text id_hash PK
+    uuid user_id FK
+    int cart_version
+    text snapshot_hash
+    text status
+    timestamptz expires_at
+  }
+  ORDERS {
+    uuid id PK
+    uuid user_id FK
+    text confirmation_hash UK
+    text status
+    int total
+  }
+  ORDER_ITEMS {
+    uuid order_id FK
+    text dish_id
+    text dish_name
+    int unit_price
+    int quantity
+  }
+  ORDER_EVENTS {
+    bigserial id PK
+    uuid order_id FK
+    text event_type
+    text to_status
+    timestamptz occurred_at
+  }

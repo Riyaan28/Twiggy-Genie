@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Svc as CatalogueService
+  participant DB
+  SPA->>API: GET /api/restaurants?city=Pune&open_only=true
+  API->>API: validate query model (extra forbidden)
+  API->>Svc: search(caller, filters)
+  Svc->>DB: parameterised SELECT with filters, is_open authoritative
+  Svc->>Svc: attach computed ETA (haversine, SC-3) and applied_filters
+  Svc-->>API: restaurants and applied_filters
+  API-->>SPA: 200

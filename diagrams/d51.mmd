@@ -1,0 +1,19 @@
+sequenceDiagram
+  actor H as Host
+  actor F as Friend
+  participant API
+  participant Grp as GroupService
+  participant DB
+  H->>API: POST /api/groups {restaurant_id, caps}
+  API->>Grp: create(caller, ...)
+  Grp->>DB: restaurant open? INSERT group_orders (token_hash), host participant
+  Grp-->>H: 201 {group_id, join_url (token shown once)}
+  H->>F: shares join_url out of band
+  F->>API: POST /api/g/{token}/join {display_name, diet?, allergens?}
+  API->>Grp: join(token_hash, ...)
+  alt expired, full or locked
+    Grp-->>F: GROUP_EXPIRED 410, GROUP_FULL 409 or GROUP_LOCKED 409
+  else ok
+    Grp->>DB: INSERT group_participants (secret_hash)
+    Grp-->>F: 201 {participant_id, participant_secret (once)}
+  end

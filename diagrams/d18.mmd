@@ -1,0 +1,9 @@
+flowchart LR
+  A[User text] --> B[Normalise: NFKC, digits, case]
+  B --> C[Sniff: lexicon, script ratio]
+  C --> D[understand LLM: TurnIntent JSON]
+  D --> E[Same graph as English]
+  E --> F[respond: facts plus reply_style]
+  F --> G{post-check: numbers, names, forbidden tokens}
+  G -->|ok| H[Reply in the user's mix]
+  G -->|fail| I[Template in the same style]

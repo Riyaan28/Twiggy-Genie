@@ -1,0 +1,19 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Auth as TokenVerifier
+  participant Svc as ProfileService
+  participant DB
+  SPA->>API: GET /api/me/profile (Bearer)
+  API->>Auth: verify(token)
+  Auth->>DB: lookup HMAC(token), check not revoked or expired
+  alt invalid
+    Auth-->>API: UNAUTHENTICATED
+    API-->>SPA: 401, SPA signs out
+  else ok
+    Auth-->>API: CallerContext(user_id, kind, scopes)
+    API->>Svc: get_profile(caller)
+    Svc->>DB: users, user_allergens, addresses, usual orders
+    Svc-->>API: profile and warnings (DIET_UNSET_ASSUMED_VEG if unset)
+    API-->>SPA: 200
+  end

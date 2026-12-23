@@ -1,0 +1,18 @@
+stateDiagram-v2
+  [*] --> load_and_sniff
+  load_and_sniff --> understand
+  understand --> route
+  route --> respond: converse, refuse, stray confirm
+  route --> clarify_gate: order, browse, cart edit, track, cancel
+  clarify_gate --> respond: ask one question
+  clarify_gate --> act: enough information
+  act --> human_gate: preview ready
+  act --> respond: result or explanation
+  human_gate --> place: approve
+  human_gate --> respond: decline or expired
+  human_gate --> understand: modify
+  human_gate --> human_gate: high-value acknowledgement
+  place --> respond: success or terminal error
+  place --> act: re_preview
+  place --> place: retry_place (transient only)
+  respond --> [*]

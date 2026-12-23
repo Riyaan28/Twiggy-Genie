@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant Caller as Any caller (REST, MCP, Genie)
+  participant Svc
+  participant Pol as policies.is_eligible (pure)
+  participant DB
+  Caller->>Svc: search_dishes(filters, exclude_allergens)
+  Svc->>DB: candidates (SQL pre-filter on allergens, diet, price)
+  Svc->>Pol: is_eligible(each candidate, profile, aliases expanded)
+  Note over Pol: diet mapping, allergens independent of diet, allergen_data_known=false blocks, unset diet treated as veg with warning
+  Pol-->>Svc: eligible set plus reasons for rejected
+  Svc-->>Caller: only eligible dishes, rejected summary with codes

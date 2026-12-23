@@ -1,0 +1,10 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant DB
+  SPA->>API: GET /orders/{id}/events
+  API-->>SPA: id 41 order_status ACCEPTED
+  Note over SPA,API: connection drops
+  SPA->>API: GET /orders/{id}/events with Last-Event-ID 41
+  API->>DB: SELECT order_events WHERE id greater than 41
+  API-->>SPA: replay id 42, 43, then live ticks

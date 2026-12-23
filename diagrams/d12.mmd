@@ -1,0 +1,11 @@
+flowchart LR
+  H["Authorization: Bearer tg_..."] --> V["TokenService.verify<br/>HMAC-SHA256 with pepper,<br/>lookup, expiry, revocation"]
+  V -->|"valid"| C["CallerContext<br/>user_id, token_id, kind, scopes"]
+  V -->|"invalid"| X["401 UNAUTHENTICATED"]
+  C --> REST["REST dependency<br/>current_caller"]
+  C --> MCPV["MCP TokenVerifier<br/>AccessToken.client_id = user_id"]
+  C --> RUN["Genie runner<br/>sets state.user_id"]
+  REST --> SVC["Services (take CallerContext)"]
+  MCPV --> SVC
+  RUN --> GW["ToolGateway sets ContextVar"] --> SVC
+  SVC --> REPO["Repositories: WHERE user_id = caller"]

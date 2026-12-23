@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor H as Host
+  participant API
+  participant Grp as GroupService
+  participant Conf as ConfirmationService
+  participant Ord as OrderService
+  participant DB
+  H->>API: POST /api/groups/{id}/preview {expected_version}
+  API->>Grp: lock(caller, id, version)
+  Grp->>DB: UPDATE group_orders SET status LOCKED WHERE id AND version = :v AND status OPEN
+  alt 0 rows
+    Grp-->>H: GROUP_VERSION_CONFLICT 409 (current version returned)
+  else locked
+    Grp->>Grp: revalidate every line against its participant's own profile
+    Grp->>Conf: preview_group(group, host)
+    Conf-->>H: PreviewView with group_id and confirmation id
+  end
+  H->>API: POST /api/groups/{id}/orders {confirmation_id, high_value_ack?}
+  API->>Ord: place (same atomic claim as SC-1)
+  Ord->>DB: order with group_id, group status ORDERED
+  Ord-->>H: 201 OrderView

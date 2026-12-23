@@ -1,0 +1,16 @@
+sequenceDiagram
+  participant Ext
+  participant MCP
+  participant Cart as CartService
+  participant Pol as is_eligible
+  participant DB
+  Ext->>MCP: tools/call add_to_cart {dish_id, quantity}
+  MCP->>Cart: add(caller from token, ...)
+  Cart->>Pol: eligibility for this user
+  alt blocked
+    Cart-->>MCP: ALLERGEN_BLOCKED with details
+    MCP-->>Ext: isError, body {code, message, details, retryable false}
+  else ok
+    Cart->>DB: upsert line, version += 1
+    MCP-->>Ext: CartView
+  end

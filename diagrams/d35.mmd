@@ -1,0 +1,23 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Conv as ConversationService
+  participant Genie
+  participant DB
+  SPA->>API: POST /turns {decision: approve, high_value_ack?}
+  API->>Conv: get(caller, id)
+  API->>Genie: Command(resume=decision) on thread_id
+  Genie->>DB: load checkpoint
+  alt no pending gate
+    Genie-->>API: NO_PENDING_PREVIEW
+    API-->>SPA: 409
+  else gate pending
+    Genie->>Genie: human_gate validates decision shape, stage and high-value rule
+    alt approve
+      Genie->>Genie: route to place
+    else decline
+      Genie->>Genie: route to respond, preview discarded
+    else expired
+      Genie->>Genie: route to respond with re_preview offer
+    end
+  end

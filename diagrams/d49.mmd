@@ -1,0 +1,23 @@
+sequenceDiagram
+  actor U as User
+  participant SR as Browser SpeechRecognition
+  participant SPA
+  participant API
+  participant Genie
+  participant TTS as speechSynthesis
+  U->>SR: speaks
+  SR-->>SPA: final transcript and confidence
+  alt confidence below 0.6 or digits
+    SPA->>U: show editable transcript
+  end
+  SPA->>API: POST /turns {text, input_mode voice}
+  API->>Genie: same graph as typed text
+  Genie-->>SPA: preview, interrupt, token, done
+  SPA->>TTS: read reply and preview template
+  U->>SR: "yes"
+  SR-->>SPA: "yes"
+  alt total above 2000
+    SPA->>U: please tap Confirm (voice is never enough)
+  else strict yes grammar matches
+    SPA->>API: POST /turns {text yes, voice}, gate resolves
+  end

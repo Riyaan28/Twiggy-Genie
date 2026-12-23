@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Genie
+  participant DB
+  Genie->>Genie: act produced a preview, confirmation id held in graph state only
+  Genie->>Genie: human_gate calls interrupt(payload without the id)
+  Genie->>DB: checkpoint saved (state includes id)
+  Genie-->>API: events preview, interrupt, token, done(state awaiting_decision)
+  API-->>SPA: SSE
+  SPA->>SPA: render PreviewCard and ConfirmBar, nothing else can place the order

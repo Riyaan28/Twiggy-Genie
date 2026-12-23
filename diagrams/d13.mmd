@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  participant B as Browser or MCP client
+  participant A as API or MCP middleware
+  participant T as TokenService
+  participant D as PostgreSQL
+  B->>A: request with Authorization: Bearer tg_abc
+  A->>T: verify("tg_abc")
+  T->>T: h = HMAC_SHA256(pepper, "tg_abc")
+  T->>D: SELECT token, user FROM api_tokens WHERE token_hash = h
+  alt row exists, not revoked, not expired
+    D-->>T: user_id, kind, scopes
+    T-->>A: CallerContext
+    A->>A: check scope for the interface
+    A-->>B: continue to handler
+  else missing, revoked or expired
+    T-->>A: None
+    A-->>B: 401 UNAUTHENTICATED with WWW-Authenticate: Bearer
+  end

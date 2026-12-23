@@ -1,0 +1,11 @@
+flowchart TB
+  App --> Providers["QueryClientProvider · AuthProvider · ToastProvider"]
+  Providers --> Router
+  Router --> Shell["AppShell (header, nav, order banner)"]
+  Shell --> Home & Browse & Menu & CartPage & GeniePage & OrdersPage & TrackPage & ProfilePage & SettingsPage & GroupHost
+  Router --> GroupJoin
+  GeniePage --> ChatThread --> MessageBubble & ToolTrace & PreviewCard & CartCard & OrderCard & GroupLinkCard
+  GeniePage --> Composer --> MicButton
+  GeniePage --> ConfirmBar["ConfirmBar (approve, decline, high-value acknowledgement)"]
+  Menu --> DishCard --> EligibilityBadge
+  TrackPage --> StatusTimeline

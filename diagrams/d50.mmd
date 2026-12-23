@@ -1,0 +1,13 @@
+sequenceDiagram
+  actor U as User
+  participant Genie
+  participant LLM
+  U->>Genie: "bhai ek veg thali bhej do, mirchi kam"
+  Genie->>Genie: sniff (lexicon: order verb, mirchi kam, ek) and reply_style hi_latn
+  Genie->>LLM: understand (multilingual) returns TurnIntent order, qty 1, spice max 1
+  Genie->>Genie: act (search, add, preview) then human_gate
+  Genie->>LLM: respond(facts, reply_style)
+  Genie->>Genie: post-check, dish names verbatim, numbers in facts
+  Genie-->>U: Hinglish reply and structured preview card
+  U->>Genie: "haan"
+  Genie->>Genie: gate pending and strict grammar match, approve

@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant Genie
+  participant DE as Decision engine (Chapter 18)
+  participant U as User
+  Genie->>DE: TurnIntent and state
+  DE->>DE: required slots present? ambiguity count? question already asked this turn?
+  alt a blocking slot is missing (restaurant, dish, or quantity for a placement)
+    DE-->>Genie: ASK (one question, with options)
+    Genie-->>U: question (counts as the turn's single question)
+  else enough to act or a safe default exists
+    DE-->>Genie: ACT (browse, add, or preview)
+    Genie->>Genie: act with defaults recorded as assumptions in the reply
+  end

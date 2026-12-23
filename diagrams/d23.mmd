@@ -1,0 +1,19 @@
+sequenceDiagram
+  actor U as User
+  participant SPA
+  participant API
+  participant Svc as AuthService
+  participant DB
+  U->>SPA: email, password
+  SPA->>API: POST /api/auth/login
+  API->>Svc: login(email, password)
+  Svc->>DB: SELECT user by lower(email)
+  Svc->>Svc: Argon2id verify (dummy hash if user missing, constant work)
+  alt invalid
+    Svc-->>API: INVALID_CREDENTIALS
+    API-->>SPA: 401 generic message
+  else valid
+    Svc->>DB: INSERT api_tokens (session, 24 h)
+    Svc-->>API: raw token
+    API-->>SPA: 200 {token, user}
+  end

@@ -1,0 +1,11 @@
+flowchart LR
+  Z["Dataset files (restaurants.json, dishes.json, intents.json)"] --> V1[Schema validation: pydantic models, ID patterns]
+  V1 --> V2["Integrity checks: 120 restaurants, 3,000 dishes, FK, price and spice ranges, allergen vocabulary"]
+  V2 -->|any failure| F[Abort with a report, database untouched]
+  V2 --> T[Single transaction]
+  T --> U1[Upsert restaurants by id]
+  U1 --> U2[Upsert dishes by id]
+  U2 --> U3["Record dataset_meta row: version, counts, checksum"]
+  U3 --> Q["Post-import assertions: counts, the 8 injected descriptions flagged (description_flagged), 9 closed, 12 overnight"]
+  Q -->|mismatch| RB[Rollback]
+  Q --> OK[Commit]

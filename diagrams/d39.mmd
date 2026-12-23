@@ -1,0 +1,14 @@
+sequenceDiagram
+  participant Ext as External MCP client
+  participant MW as /mcp (Streamable HTTP, TokenVerifier)
+  participant DB
+  Ext->>MW: POST /mcp initialize (no token)
+  MW-->>Ext: 401 WWW-Authenticate Bearer resource_metadata
+  Ext->>MW: POST /mcp with Authorization Bearer tg_...
+  MW->>DB: HMAC lookup, not revoked or expired
+  alt invalid
+    MW-->>Ext: 401
+  else valid
+    MW->>MW: CallerContext (user_id, kind) into request scope
+    MW-->>Ext: initialize result, tools/list returns exactly 8 tools
+  end

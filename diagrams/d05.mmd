@@ -1,0 +1,25 @@
+flowchart LR
+  IN(["POST /turns<br/>text or approve/decline"]) --> RUN["Agent runner<br/>ownership check, SSE mapper"]
+  RUN --> LS
+  subgraph GRAPH["Genie StateGraph - 8 nodes"]
+    LS["load_and_sniff<br/>code"] --> UN["understand<br/>LLM, structured"]
+    UN --> RT["route<br/>code"]
+    RT -->|"smalltalk, refusal"| RS
+    RT --> CG["clarify_gate<br/>code, decision table"]
+    CG -->|"ask one question"| RS["respond<br/>LLM, streamed"]
+    CG -->|"enough information"| AC["act<br/>code + tools"]
+    AC -->|"preview ready"| HG["human_gate<br/>interrupt"]
+    AC -->|"nothing to confirm"| RS
+    AC -.->|"recover edge"| AC
+    HG -->|"approve"| PL["place<br/>code + tool"]
+    HG -->|"decline"| RS
+    HG -->|"modify"| UN
+    PL -->|"done"| RS
+    PL -.->|"recover edge"| AC
+  end
+  AC --> GWY["ToolGateway"] --> TOOLS["tools via in-memory MCP client"]
+  PL --> GWY
+  UN --> LLM["LlmRouter"]
+  RS --> LLM
+  GRAPH <--> CKPT[("Postgres checkpointer")]
+  RS --> OUT(["SSE events"])

@@ -1,0 +1,19 @@
+sequenceDiagram
+  actor U as User
+  participant Genie
+  participant API
+  participant Ord as OrderService
+  participant DB
+  U->>Genie: "cancel my order"
+  Genie->>Genie: route cancel, slot confirm_cancel, respond asks one question
+  U->>Genie: "yes, cancel it"
+  Genie->>API: cancel_order(order_id) via gateway
+  API->>Ord: cancel(caller, id)
+  Ord->>DB: UPDATE orders SET status CANCELLED WHERE id, user, status IN (PLACED, ACCEPTED) AND within window
+  alt 0 rows
+    Ord->>DB: read status
+    Ord-->>Genie: ORDER_NOT_FOUND, ALREADY_CANCELLED or CANCEL_NOT_ALLOWED with status
+  else 1 row
+    Ord->>DB: INSERT order_events(CANCELLED)
+    Ord-->>Genie: OrderView
+  end

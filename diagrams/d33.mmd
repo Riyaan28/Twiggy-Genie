@@ -1,0 +1,19 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Conf as ConfirmationService
+  participant Pol as policies
+  participant DB
+  SPA->>API: POST /api/orders/preview
+  API->>Conf: preview(caller)
+  Conf->>DB: cart (not empty), current prices, restaurant
+  alt empty or invalid
+    Conf-->>API: CART_EMPTY or violation code
+  else valid
+    Conf->>Pol: revalidate all lines
+    Conf->>DB: supersede earlier ISSUED for this user
+    Conf->>Conf: id = cnf_ + 24 random bytes, snapshot_hash, expiry 600 s
+    Conf->>DB: INSERT order_confirmations (id_hash only)
+    Conf-->>API: PreviewView (items, total, ETA, address, expires_at) and raw id
+    API-->>SPA: 200
+  end

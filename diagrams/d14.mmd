@@ -1,0 +1,37 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant UI as React SPA
+  participant R as Agent runner
+  participant G as Genie graph
+  participant GW as ToolGateway
+  participant S as Services
+  participant D as PostgreSQL
+  U->>UI: "chicken biryani for two"
+  UI->>R: POST /turns {text}
+  R->>G: stream(thread = conversation)
+  G->>G: load_and_sniff, understand, route, clarify_gate
+  G->>GW: add_to_cart(dish, 2, set)
+  GW->>S: CartService.apply
+  S->>D: eligibility, upsert, version+1
+  G->>GW: preview_order
+  GW->>S: ConfirmationService.preview
+  S->>D: supersede old, insert id_hash
+  S-->>GW: PreviewView with raw confirmation_id
+  GW-->>G: result
+  G->>G: state.confirmation_id = raw (secret field)
+  G->>G: human_gate: interrupt(preview card without ID)
+  G-->>R: interrupt payload
+  R-->>UI: SSE preview card + interrupt event
+  UI-->>U: Approve or Decline buttons
+  U->>UI: types "yes" or presses Approve
+  UI->>R: POST /turns {decision: approve} or {text: yes}
+  R->>G: Command(resume)
+  G->>G: human_gate: grammar says approve
+  G->>GW: place_order(confirmation_id from state, ack)
+  GW->>S: OrderService.place
+  S->>D: atomic claim + revalidate + insert order
+  D-->>S: committed
+  S-->>GW: OrderView
+  G->>G: respond (LLM text + order card)
+  R-->>UI: SSE order card, tracking starts

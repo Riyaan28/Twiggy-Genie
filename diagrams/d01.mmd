@@ -1,0 +1,36 @@
+flowchart TB
+  CUST(["Customer<br/>browser"]):::person
+  FRIEND(["Group friend<br/>browser, link only"]):::person
+  EXT(["External AI client<br/>Claude, Cursor, Inspector,<br/>judges' agent"]):::person
+  EVALR(["Evaluation runner<br/>script or judges' harness"]):::person
+
+  subgraph TG["Twiggy Genie - one FastAPI deployment on Render"]
+    direction TB
+    SPA["React SPA<br/>served as static files"]
+    API["Commerce API<br/>REST + SSE"]
+    MCP["MCP server<br/>/mcp (8 tools)<br/>/genie-mcp (Genie only)"]
+    GEN["Genie agent<br/>LangGraph, 8 nodes"]
+    SVC["Commerce services<br/>one rule set"]
+  end
+
+  DB[("Neon PostgreSQL")]
+  LLM["LLM providers<br/>Gemini, Groq, OpenRouter"]
+  WX["Open-Meteo"]
+  SPEECH["Browser speech services"]
+
+  CUST --> SPA
+  FRIEND --> SPA
+  SPA -->|"REST + SSE, bearer"| API
+  EXT -->|"Streamable HTTP, bearer"| MCP
+  EVALR -->|"POST /api/eval/token, then MCP"| API
+  EVALR --> MCP
+  API --> GEN
+  GEN -->|"in-memory MCP client"| MCP
+  API --> SVC
+  MCP --> SVC
+  SVC --> DB
+  GEN --> DB
+  GEN -->|"understand, respond"| LLM
+  SVC -->|"weather, cached"| WX
+  CUST -.->|"mic, speaker"| SPEECH
+  classDef person fill:#fff3e0,stroke:#c2410c

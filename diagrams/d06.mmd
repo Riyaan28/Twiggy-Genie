@@ -1,0 +1,18 @@
+flowchart TB
+  subgraph DEV["Developer laptop"]
+    DC["docker compose<br/>postgres + app"]
+  end
+  subgraph CI["GitHub Actions"]
+    T["lint, types, tests,<br/>import-linter, secret scan"]
+  end
+  subgraph PROD["Production"]
+    subgraph R["Render free web service"]
+      IMG["Docker image<br/>SPA build + FastAPI"]
+      ST["start.sh: alembic upgrade,<br/>seed, uvicorn --workers 1"]
+    end
+    N[("Neon free project<br/>PostgreSQL")]
+  end
+  GH["GitHub repository<br/>public"] --> T
+  GH -->|"auto deploy"| R
+  IMG --> ST --> N
+  USER(["Browser and MCP clients"]) -->|"HTTPS"| R

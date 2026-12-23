@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph BROWSER["Browser"]
+    SPA["React SPA<br/>chat, cart panel, browse,<br/>tracking, voice, group page"]
+  end
+  subgraph RENDER["Render free web service - one container, one Uvicorn worker"]
+    direction TB
+    STATIC["Static files<br/>SPA build"]
+    REST["Commerce API<br/>REST + SSE routers"]
+    PUB["MCP server /mcp<br/>8 tools, bearer auth"]
+    PRIV["MCP server /genie-mcp<br/>8 + 5 Genie tools<br/>in-process only"]
+    GRAPH["Genie graph<br/>8 nodes"]
+    SERV["Services + policies<br/>single rule set"]
+    SIM["Lazy simulator"]
+  end
+  NEON[("Neon PostgreSQL<br/>domain tables, checkpoints, audit")]
+  LLMP["LLM providers"]
+  WXP["Open-Meteo"]
+  CLIENT["External MCP client"]
+
+  SPA -->|"REST + SSE"| REST
+  SPA -.->|"static"| STATIC
+  CLIENT -->|"Streamable HTTP"| PUB
+  REST --> GRAPH
+  GRAPH -->|"in-memory MCP client"| PRIV
+  PUB --> SERV
+  PRIV --> SERV
+  REST --> SERV
+  SERV --> SIM
+  SERV --> NEON
+  GRAPH --> NEON
+  GRAPH --> LLMP
+  SERV --> WXP

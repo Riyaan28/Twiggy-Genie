@@ -1,0 +1,16 @@
+sequenceDiagram
+  participant Ev as Evaluator
+  participant API
+  participant Svc as EvalService
+  participant DB
+  Ev->>API: POST /api/eval/token {diet, allergens, city} (public, rate limited)
+  API->>API: EVAL_TOKEN_ENABLED, per-IP 20 per minute
+  alt disabled
+    API-->>Ev: 404
+  else over cap
+    API-->>Ev: 429 or 503 EVAL_CAPACITY
+  else ok
+    API->>Svc: create_eval_user(profile)
+    Svc->>DB: INSERT users (kind eval), profile, token (24 h)
+    Svc-->>Ev: 200 {token}
+  end

@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant Ext
+  participant MCP
+  participant Conf as ConfirmationService
+  participant Ord as OrderService
+  Ext->>MCP: preview_order {}
+  MCP->>Conf: preview(caller)
+  Conf-->>Ext: {confirmation_id, summary, expires_at, requires_high_value_ack}
+  Note over Ext: the client (or its human) must decide to continue
+  Ext->>MCP: place_order {confirmation_id, high_value_ack?}
+  MCP->>Ord: place(caller, id, ack)
+  Ord-->>Ext: order, or CONFIRMATION_* error

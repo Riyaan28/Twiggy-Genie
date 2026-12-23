@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant U as User
+  participant Svc as SuggestionService
+  participant W as WeatherService
+  participant DB
+  participant OM as Open-Meteo
+  U->>Svc: suggestions
+  Svc->>DB: eligible dishes (is_eligible first)
+  Svc->>W: weather(city)
+  W->>DB: cache fresh under 30 min?
+  alt miss
+    W->>OM: current weather (3 s timeout)
+    alt failure
+      W-->>Svc: unavailable
+    else ok
+      W->>DB: upsert weather_cache
+    end
+  end
+  Svc->>Svc: score (time, weather, preference, value), tie-break by id
+  Svc-->>U: items, reason_codes, weather_used flag

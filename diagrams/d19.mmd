@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> OPEN: POST /api/groups
+  OPEN --> OPEN: join, add or remove items (version++)
+  OPEN --> LOCKED: host preview (CAS on version)
+  LOCKED --> OPEN: host edits again (supersedes confirmation)
+  LOCKED --> ORDERED: host places order with confirmation_id
+  OPEN --> CANCELLED: host cancels
+  LOCKED --> CANCELLED: host cancels
+  OPEN --> EXPIRED: expires_at passed
+  LOCKED --> EXPIRED: expires_at passed
+  ORDERED --> [*]
+  CANCELLED --> [*]
+  EXPIRED --> [*]

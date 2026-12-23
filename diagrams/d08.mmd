@@ -1,0 +1,57 @@
+erDiagram
+  USERS ||--|| USER_PROFILES : has
+  USERS ||--o{ USER_ALLERGENS : declares
+  USERS ||--o{ API_TOKENS : owns
+  USERS ||--o{ USER_PREFERENCES : learns
+  RESTAURANTS ||--o{ DISHES : serves
+  DISHES ||--o{ DISH_ALLERGENS : tagged
+  USERS {
+    uuid id PK
+    text email UK
+    text password_hash
+    bool is_eval
+  }
+  USER_PROFILES {
+    uuid user_id PK
+    text diet
+    jsonb allergens_raw
+    text city
+    int default_budget
+  }
+  USER_ALLERGENS {
+    uuid user_id FK
+    text allergen
+  }
+  API_TOKENS {
+    uuid id PK
+    uuid user_id FK
+    text token_hash UK
+    text kind
+    text prefix
+    timestamptz expires_at
+    timestamptz revoked_at
+  }
+  USER_PREFERENCES {
+    uuid user_id FK
+    text kind
+    text key
+    real score
+  }
+  RESTAURANTS {
+    text id PK
+    text city
+    text cuisine
+    bool is_open
+    bool description_flagged
+  }
+  DISHES {
+    text id PK
+    text restaurant_id FK
+    text veg_type
+    int spice_level
+    int price
+  }
+  DISH_ALLERGENS {
+    text dish_id FK
+    text allergen
+  }

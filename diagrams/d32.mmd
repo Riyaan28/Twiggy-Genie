@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Svc as CartService
+  participant Pol as policies
+  participant DB
+  SPA->>API: POST /api/cart/validate
+  API->>Svc: validate(caller)
+  Svc->>DB: cart, lines, current dish prices and availability, restaurant open state
+  Svc->>Pol: is_eligible for every line, budget rule, quantity rule
+  Svc-->>API: {valid, violations[], warnings[]}
+  API-->>SPA: 200 (never changes the cart)

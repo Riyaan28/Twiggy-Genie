@@ -1,0 +1,17 @@
+flowchart TB
+  P0[P0 Skeleton] --> P1[P1 DB and seed]
+  P1 --> P2[P2 Auth and profile]
+  P2 --> P3[P3 Catalogue and eligibility]
+  P3 --> P4[P4 Cart, confirmation, orders, simulator]
+  P4 --> P5[P5 MCP registry and server]
+  P5 --> P6[P6 LangGraph agent]
+  P6 --> P7[P7 Genie UI and streaming]
+  P3 -.parallel UI shell.-> P7
+  P4 --> P8[P8 Security sweep]
+  P7 --> P8
+  P6 --> P9[P9 Evaluation harness]
+  P8 --> P9
+  P9 --> P10[P10 Bonus]
+  P9 --> P11[P11 Deployment]
+  P10 -.optional before.-> P11
+  P11 --> P12[P12 Walkthrough]

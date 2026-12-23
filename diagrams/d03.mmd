@@ -1,0 +1,49 @@
+flowchart TB
+  subgraph L3["Interface layer"]
+    R1["api routers"]
+    R2["mcp public server"]
+    R3["mcp genie server"]
+    R4["agent runner<br/>turn endpoint, SSE mapper"]
+  end
+  subgraph L2["Orchestration"]
+    G["Genie graph + nodes + edges"]
+    GW["ToolGateway"]
+    LR["LlmRouter"]
+  end
+  subgraph TOOLS["Single tool definition"]
+    REG["ToolRegistry<br/>names, schemas, handlers"]
+  end
+  subgraph L4["Commerce services"]
+    AU["AuthService / TokenService"]
+    CA["CatalogService"]
+    CT["CartService"]
+    CF["ConfirmationService"]
+    OR["OrderService"]
+    GR["GroupService"]
+    PR["PreferenceService"]
+    RC["RecommendationService"]
+    CX["ContextService"]
+  end
+  subgraph POL["Pure policies"]
+    EL["EligibilityPolicy"]
+    ET["EtaCalculator"]
+    HR["OpenHoursPolicy"]
+    LC["OrderLifecycle schedule"]
+    SN["SnapshotHasher"]
+  end
+  subgraph L5["Persistence"]
+    RP["Repositories"]
+    UOW["UnitOfWork"]
+    DB[("PostgreSQL")]
+  end
+
+  R1 --> CT & CA & OR & AU & GR & RC
+  R4 --> G
+  G --> GW & LR
+  GW -->|"in-memory client"| R3
+  R2 --> REG
+  R3 --> REG
+  REG --> CA & CT & CF & OR & GR & PR & RC
+  CT & CA & CF & OR & GR --> EL & ET & HR & SN & LC
+  CA & CT & CF & OR & GR & PR & AU --> RP --> UOW --> DB
+  RC --> CX

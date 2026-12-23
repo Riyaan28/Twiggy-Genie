@@ -1,0 +1,18 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Conv as ConversationService
+  participant DB
+  SPA->>API: POST /api/conversations
+  API->>Conv: create(caller)
+  Conv->>DB: INSERT conversations (user_id from token)
+  Conv-->>API: id (also the LangGraph thread_id)
+  API-->>SPA: 201 {id}
+  SPA->>API: POST /api/conversations/{id}/turns {text}
+  API->>Conv: get(caller, id)
+  alt not owned or unknown
+    Conv-->>API: not found
+    API-->>SPA: 404
+  else owned
+    API-->>SPA: 200 text/event-stream
+  end

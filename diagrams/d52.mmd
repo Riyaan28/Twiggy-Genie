@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor A as Participant A
+  actor B as Participant B
+  participant API
+  participant Grp as GroupService
+  participant Pol as is_eligible
+  participant DB
+  par A adds a dish
+    A->>API: POST /api/g/{token}/items (secret A)
+    API->>Grp: add_item(A, dish)
+    Grp->>Pol: eligibility with A's own diet and allergens
+    Grp->>DB: upsert group_items (A), group_orders.version += 1
+  and B adds a dish
+    B->>API: POST /api/g/{token}/items (secret B)
+    API->>Grp: add_item(B, dish)
+    Grp->>Pol: eligibility with B's own diet and allergens
+    Grp->>DB: upsert group_items (B), version += 1
+  end
+  Grp-->>A: A's lines (or ALLERGEN_BLOCKED for A only)
+  Grp-->>B: B's lines
+  Note over Grp,DB: each participant owns separate rows, no shared mutable row, so the writes do not conflict

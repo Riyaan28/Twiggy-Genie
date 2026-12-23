@@ -1,0 +1,32 @@
+flowchart TB
+  CORE["core<br/>config, errors, clock, ids, constants, context"]
+  SCH["schemas<br/>pydantic contracts"]
+  POL["policies<br/>pure rules"]
+  MOD["models + db"]
+  REPO["repositories"]
+  SVC["services + simulator"]
+  MCP["mcp"]
+  AGT["agent"]
+  API["api + middleware"]
+  EVA["evaluation"]
+  MAIN["main.py"]
+
+  POL --> CORE
+  POL --> SCH
+  REPO --> MOD
+  REPO --> CORE
+  SVC --> REPO
+  SVC --> POL
+  SVC --> SCH
+  MCP --> SVC
+  MCP --> SCH
+  AGT --> MCP
+  AGT --> SVC
+  AGT --> POL
+  API --> SVC
+  API --> AGT
+  EVA --> AGT
+  EVA --> MCP
+  MAIN --> API
+  MAIN --> MCP
+  MAIN --> AGT

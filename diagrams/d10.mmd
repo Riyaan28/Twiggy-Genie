@@ -1,0 +1,58 @@
+erDiagram
+  USERS ||--o{ CONVERSATIONS : owns
+  USERS ||--o{ GROUP_ORDERS : hosts
+  CONVERSATIONS ||--o{ MESSAGES : holds
+  CONVERSATIONS ||--o{ TOOL_AUDIT : traced
+  GROUP_ORDERS ||--o{ GROUP_PARTICIPANTS : invites
+  GROUP_PARTICIPANTS ||--o{ GROUP_ITEMS : adds
+  GROUP_ORDERS ||--o{ ORDER_CONFIRMATIONS : "previewed as"
+  GROUP_ORDERS ||--o| ORDERS : becomes
+  EVALUATION_RUNS ||--o{ EVALUATION_RESULTS : contains
+  CONVERSATIONS {
+    uuid id PK
+    uuid user_id FK
+    bool gate_pending
+    timestamptz created_at
+  }
+  MESSAGES {
+    bigserial id PK
+    uuid conversation_id FK
+    text role
+    jsonb meta
+  }
+  TOOL_AUDIT {
+    bigserial id PK
+    uuid conversation_id FK
+    text tool
+    text outcome_code
+  }
+  GROUP_ORDERS {
+    uuid id PK
+    uuid host_user_id FK
+    text restaurant_id FK
+    text token_hash UK
+    int version
+    text status
+  }
+  GROUP_PARTICIPANTS {
+    uuid id PK
+    uuid group_id FK
+    text display_name
+    text secret_hash
+  }
+  GROUP_ITEMS {
+    uuid participant_id FK
+    text dish_id FK
+    int quantity
+    int unit_price
+  }
+  EVALUATION_RUNS {
+    uuid id PK
+    text mode
+    jsonb summary
+  }
+  EVALUATION_RESULTS {
+    uuid run_id FK
+    int intent_id
+    text status
+  }

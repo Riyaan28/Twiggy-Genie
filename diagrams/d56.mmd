@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Genie
+  participant DB
+  Note over API: Render restarts the instance (sleep or deploy), gate was pending
+  SPA->>API: GET /api/conversations/{id}
+  API->>DB: conversation and checkpoint
+  API-->>SPA: pending_preview (without id) and gate_pending true
+  SPA->>API: POST /turns {decision approve}
+  API->>Genie: resume from the Postgres checkpoint
+  Genie->>DB: place_order claim (if not expired)
+  Genie-->>SPA: order placed, or confirmation expired and re-preview offered

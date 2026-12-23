@@ -1,0 +1,19 @@
+sequenceDiagram
+  participant Atk as Client or attacker
+  participant API
+  participant Ord as OrderService
+  participant DB
+  Atk->>API: POST /api/orders {confirmation_id: guessed or stale}
+  API->>Ord: place(caller, id)
+  Ord->>DB: atomic claim (hash of id, caller, ISSUED, unexpired)
+  DB-->>Ord: 0 rows
+  Ord->>DB: classify by hash lookup scoped to the caller
+  alt belongs to another user or unknown
+    Ord-->>API: CONFIRMATION_NOT_FOUND (indistinguishable)
+  else caller's, consumed
+    Ord-->>API: CONFIRMATION_ALREADY_USED with order_id
+  else expired, superseded or stale
+    Ord-->>API: matching code
+  end
+  API->>API: security log of event, user and code, never the id
+  API-->>Atk: 4xx, no order created

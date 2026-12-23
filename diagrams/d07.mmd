@@ -1,0 +1,14 @@
+flowchart LR
+  U(["User text"]) -->|"untrusted"| A["load_and_sniff<br/>restrictions only added"]
+  A --> B["understand<br/>TurnIntent"]
+  B --> C["route + clarify_gate<br/>decision table"]
+  C --> D["act: tool args built in code"]
+  D -->|"IDs, numbers only"| E["Tools"]
+  E --> F["Services + EligibilityPolicy"]
+  F --> G[("DB")]
+  F -->|"structured facts, no free text"| D
+  D --> H["state: candidates, cart, preview"]
+  H -->|"facts bundle"| I["respond: LLM"]
+  I --> J(["Reply tokens"])
+  H -->|"preview card, no ID"| K(["Browser"])
+  H -.->|"confirmation_id stays in state"| L["place"]

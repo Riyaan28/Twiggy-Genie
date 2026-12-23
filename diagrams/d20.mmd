@@ -1,0 +1,26 @@
+sequenceDiagram
+  participant U as User
+  participant G as Genie or API
+  participant S as SuggestionService
+  participant W as WeatherService
+  participant DB as Neon
+  participant OM as Open-Meteo
+  U->>G: "what should I eat?"
+  G->>S: suggest(user, limit 3)
+  S->>DB: eligible open dishes for user in city
+  S->>W: weather(city)
+  W->>DB: weather_cache row fresh (under 30 min)?
+  alt fresh
+    DB-->>W: cached
+  else stale or missing
+    W->>OM: GET current (timeout 3 s)
+    alt OK
+      OM-->>W: temperature and weather code
+      W->>DB: upsert weather_cache
+    else timeout or error
+      W-->>S: unavailable
+    end
+  end
+  S->>S: score and rank, tie-break by id
+  S-->>G: items with reason_codes and context
+  G-->>U: reply plus suggestion cards

@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant API
+  participant Genie
+  participant LLM
+  participant DB
+  API->>Genie: invoke(thread_id, user_text, caller)
+  Genie->>DB: load checkpoint and profile
+  Genie->>Genie: load_and_sniff (lexicon, injection markers, grammar, commitment hint)
+  Genie->>LLM: understand(system prompt, history window, text) structured output
+  alt LLM error or invalid JSON
+    Genie->>LLM: one repair attempt with the validation error
+    alt still invalid
+      Genie->>Genie: fallback TurnIntent(action=clarify)
+    end
+  end
+  LLM-->>Genie: TurnIntent (closed action vocabulary, slots)
+  Genie->>Genie: code overrides commitment, normalises slots, route table

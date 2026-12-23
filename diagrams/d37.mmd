@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Sim as OrderSimulator
+  participant DB
+  SPA->>API: GET /api/orders/{id}/events (Bearer, Last-Event-ID?)
+  API->>DB: order owned by caller?
+  alt not owned
+    API-->>SPA: 404
+  else owned
+    loop every 5 s until terminal
+      API->>Sim: advance(order, now)
+      Sim->>DB: compare-and-set status by elapsed stage offsets, append order_events
+      API-->>SPA: order_status (if changed) and tick
+    end
+    API-->>SPA: done, stream closes
+  end

@@ -1,0 +1,22 @@
+sequenceDiagram
+  participant Genie as place node
+  participant GW as ToolGateway
+  participant MCP as place_order tool
+  participant Ord as OrderService
+  participant DB
+  Genie->>GW: call place_order(confirmation_id, high_value_ack)
+  GW->>MCP: in-memory client call, identity via ContextVar
+  MCP->>Ord: place(caller, id, ack)
+  Ord->>DB: BEGIN
+  Ord->>DB: UPDATE order_confirmations SET status CONSUMED WHERE hash, user, ISSUED, not expired RETURNING
+  alt 0 rows
+    Ord->>DB: ROLLBACK, classify (not found, expired, used, superseded, stale)
+    Ord-->>MCP: ToolError code
+  else claimed
+    Ord->>Ord: version and snapshot checks, revalidate all lines, high-value check
+    Ord->>DB: INSERT orders and order_items and order_events(PLACED), clear cart
+    Ord->>DB: COMMIT
+    Ord-->>MCP: OrderView
+  end
+  MCP-->>GW: structured result or error body
+  GW-->>Genie: result

@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant SPA
+  participant API
+  participant Svc as CartService
+  participant DB
+  SPA->>API: PUT /api/cart/items/{dish_id} {quantity}
+  API->>API: quantity 0 to 20 (0 removes)
+  API->>Svc: set_quantity(caller, dish_id, q)
+  Svc->>DB: SELECT cart FOR UPDATE
+  alt line missing
+    Svc-->>API: DISH_NOT_FOUND 404
+  else sum of quantity above 50 or q above 20
+    Svc-->>API: QUANTITY_INVALID 422
+  else
+    Svc->>DB: UPDATE or DELETE line, version += 1
+    Svc-->>API: CartView with recomputed totals
+  end

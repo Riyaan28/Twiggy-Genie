@@ -1,0 +1,39 @@
+sequenceDiagram
+  autonumber
+  participant C as External MCP client
+  participant V as Bearer middleware + TokenVerifier
+  participant T as Tool wrapper
+  participant S as Services
+  participant D as PostgreSQL
+  C->>V: POST /mcp initialize (Authorization: Bearer tg_…)
+  V->>D: lookup HMAC(token) in api_tokens
+  D-->>V: user, kind=eval, not expired
+  V-->>C: 200 session established
+  C->>T: tools/list
+  T-->>C: 8 tools with input and output schemas
+  C->>T: search_restaurants(spice_min 3, max_price 300)
+  T->>S: CatalogService.search(caller)
+  S->>D: filter + eligibility + ETA
+  S-->>T: RestaurantView[]
+  T-->>C: structuredContent
+  C->>T: add_to_cart(D…, quantity 1)
+  T->>S: CartService.apply(caller)
+  S->>S: is_eligible (allergen, diet, open, budget)
+  alt eligible
+    S->>D: upsert cart item, version+1
+    T-->>C: CartView
+  else blocked
+    T-->>C: isError ToolError code ALLERGEN_BLOCKED
+  end
+  C->>T: preview_order
+  T->>S: ConfirmationService.preview
+  S->>D: supersede old, insert confirmation (hash only)
+  T-->>C: PreviewView with confirmation_id
+  Note over C: Human must approve (not enforceable over MCP)
+  C->>T: place_order(confirmation_id)
+  T->>S: OrderService.place
+  S->>D: atomic claim, revalidate, insert order
+  T-->>C: OrderView status PLACED
+  C->>T: track_order(order_id)
+  T->>S: advance_if_due
+  T-->>C: OrderView
