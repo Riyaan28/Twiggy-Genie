@@ -8,7 +8,7 @@ Twiggy Genie delivers three integrated pieces inside a single modular FastAPI se
 2. **Twiggy MCP Server (`/mcp`)** — remote Streamable HTTP MCP server with per-user Bearer token authentication exposing **exactly 8 public tools**.
 3. **Genie Web App** — React SPA with streaming chat, visible tool-call trace, live cart panel, and order tracking.
 
-> **Current status:** Phase 2 (Authentication and Profile). See [progress](docs/progress.md) and [deviations](docs/deviations.md).
+> **Current status** — Phase 4 implements the cart, checkout confirmation, and order tracking API. See [progress](docs/progress.md) and [deviations](docs/deviations.md).
 
 ## Reference Materials
 

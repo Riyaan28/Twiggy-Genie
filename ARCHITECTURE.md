@@ -50,6 +50,8 @@ Strict partial order enforced by `import-linter` (`backend/pyproject.toml`):
 | Bearer verification | `backend/app/services/token_service.py` (`TokenService`) |
 | Account and profile operations | `backend/app/services/auth.py`, `backend/app/services/profile.py` |
 | Catalogue and delivery | `backend/app/services/catalogue.py`, `backend/app/policies/eligibility.py`, `backend/app/policies/eta.py` |
+| Cart and checkout | `backend/app/services/cart.py`, `backend/app/services/confirmation.py`, `backend/app/services/orders.py` |
+| Order lifecycle | `backend/app/policies/lifecycle.py`, `backend/app/services/simulator.py` |
 | Shared Pydantic contracts | `backend/app/schemas/` |
 | Business policies (Phase 3+) | `backend/app/policies/` |
 | Tool registry (Phase 5+) | `backend/app/mcp/registry.py` |

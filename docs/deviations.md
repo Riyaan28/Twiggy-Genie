@@ -139,3 +139,19 @@ scheduled phase.
 Chapter 20.3 marks public endpoints as rate limited, while Chapter 24.2 gives
 no limit for city counts. The public city endpoint uses 300 requests per minute
 per IP, matching the general REST limit in Chapter 24.2.
+---
+
+## DEV-16 — Simulation scale in the existing order schema
+
+The schema stores integer stage offsets and schedule mode. The REST response
+reconstructs the scale from the PREPARING offset. The documented scales of 1
+and 10 are exact. Custom scales that round to the same offset can share the
+same reported scale. Stored transition times remain authoritative.
+
+## DEV-17 — Checkout state and confirmation expiry
+
+The preview stores its supplied cap on the cart so placement can recreate the
+preview using the frozen confirmation schema. A delivery address or location
+edit invalidates an issued cart confirmation. The claim rejects expired
+confirmations by timestamp. An attempt to place an expired confirmation also
+records EXPIRED before returning the error.

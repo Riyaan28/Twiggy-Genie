@@ -2,6 +2,28 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 4 — Cart, confirmation, orders and simulator · 2026-12-23
+
+The REST implementation covers FR-CART-001–008, FR-ORDER-001–010, and
+FR-LIVE-001. It applies the shared diet and allergen policy at add, preview,
+and place. Checkout uses a single-use PostgreSQL claim, revalidates the cart,
+and snapshots prices. Order reads and SSE advance persisted events. Test hooks
+are opt-in and require bearer authentication and a separate key.
+
+- Main files include `services/cart.py`, `confirmation.py`, `orders.py`,
+  `simulator.py`, the commerce repository and routers, the lifecycle policy,
+  and generated OpenAPI types. The original dataset and schema are unchanged.
+- PostgreSQL tests passed 49/49, including 20 simultaneous placement attempts
+  with one success, high-value rollback, price and allergen revalidation,
+  owner isolation, lifecycle boundaries, cancellation, SSE replay, and test hooks.
+  Ruff, mypy and all four import contracts passed. The frontend build, lint,
+  and two tests passed. A Docker restart smoke test advanced a persisted order
+  to ACCEPTED after the app container restarted (TC-SIM-006).
+- DEV-16 and DEV-17 record the scale reporting limitation, preview cap
+  persistence and delivery invalidation.
+- The full SRS Definition of Done remains open. The suite does not independently
+  exercise every case in the TC-CART/ORD/SIM matrix.
+
 ## Phase 3 — Catalogue and eligibility · 2026-12-23
 
 Implemented authenticated restaurant search, detail, menus and dish search.

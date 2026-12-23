@@ -247,10 +247,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** View Cart */
+        get: operations["view_cart_api_cart_get"];
+        put?: never;
+        post?: never;
+        /** Clear */
+        delete: operations["clear_api_cart_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cart/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate */
+        post: operations["validate_api_cart_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add */
+        post: operations["add_api_cart_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cart/items/{dish_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit */
+        put: operations["edit_api_cart_items__dish_id__put"];
+        post?: never;
+        /** Remove */
+        delete: operations["remove_api_cart_items__dish_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_orders_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_orders_get"];
+        put?: never;
+        /** Place */
+        post: operations["place_api_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Track */
+        get: operations["track_api_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_orders__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream */
+        get: operations["stream_api_orders__order_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddItem */
+        AddItem: {
+            /** Dish Id */
+            dish_id: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Mode
+             * @default add
+             */
+            mode: string;
+            /** Budget Cap */
+            budget_cap?: number | null;
+            /** Exclude Allergens */
+            exclude_allergens?: string[];
+            /**
+             * Start New Cart
+             * @default false
+             */
+            start_new_cart: boolean;
+        };
         /** AddressView */
         AddressView: {
             /** Line1 */
@@ -282,6 +462,67 @@ export interface components {
             /** Detail */
             detail?: string | null;
         };
+        /** CancelRequest */
+        CancelRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /** CartLine */
+        CartLine: {
+            /** Dish Id */
+            dish_id: string;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number;
+            /** Line Total */
+            line_total: number;
+            /** Veg Type */
+            veg_type: string;
+            /** Spice Level */
+            spice_level: number;
+        };
+        /** CartValidation */
+        CartValidation: {
+            /** Valid */
+            valid: boolean;
+            /** Violations */
+            violations: components["schemas"]["Violation"][];
+            cart: components["schemas"]["CartView"];
+        };
+        /** CartView */
+        CartView: {
+            /** Cart Id */
+            cart_id?: string | null;
+            /** Restaurant Id */
+            restaurant_id?: string | null;
+            /** Restaurant Name */
+            restaurant_name?: string | null;
+            /** Items */
+            items?: components["schemas"]["CartLine"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /** Eta Minutes */
+            eta_minutes?: number | null;
+            /** Eta Basis */
+            eta_basis?: string | null;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
+            /** Budget Cap */
+            budget_cap?: number | null;
+            /** Extra Allergens */
+            extra_allergens?: string[];
+            /** Warnings */
+            warnings?: string[];
+        };
         /** CityView */
         CityView: {
             /**
@@ -291,6 +532,13 @@ export interface components {
             city: "Bengaluru" | "Mumbai" | "Delhi" | "Hyderabad" | "Chennai" | "Pune";
             /** Restaurant Count */
             restaurant_count: number;
+        };
+        /** Delivery */
+        Delivery: {
+            /** City */
+            city: string;
+            /** Basis */
+            basis: string;
         };
         /** DishSearchView */
         DishSearchView: {
@@ -355,6 +603,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryEntry */
+        HistoryEntry: {
+            /** Status */
+            status: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -382,6 +640,63 @@ export interface components {
             };
             /** Warnings */
             warnings?: string[];
+        };
+        /** OrderLine */
+        OrderLine: {
+            /** Dish Id */
+            dish_id: string;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number;
+            /** Line Total */
+            line_total: number;
+        };
+        /** OrderList */
+        OrderList: {
+            /** Orders */
+            orders: components["schemas"]["OrderView"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** OrderView */
+        OrderView: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order No */
+            order_no: string;
+            /** Status */
+            status: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /** Items */
+            items: components["schemas"]["OrderLine"][];
+            /** Total */
+            total: number;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /** Eta Basis */
+            eta_basis: string;
+            /**
+             * Placed At
+             * Format: date-time
+             */
+            placed_at: string;
+            /** History */
+            history: components["schemas"]["HistoryEntry"][];
+            /** Next Status */
+            next_status: string | null;
+            /** Next Status At */
+            next_status_at: string | null;
+            /** Minutes Remaining */
+            minutes_remaining: number;
+            /** Cancellable */
+            cancellable: boolean;
+            simulation: components["schemas"]["Simulation"];
         };
         /** PersonalTokenCreated */
         PersonalTokenCreated: {
@@ -438,6 +753,47 @@ export interface components {
             /** Revoked */
             revoked: boolean;
         };
+        /** PlaceRequest */
+        PlaceRequest: {
+            /** Confirmation Id */
+            confirmation_id?: string | null;
+            /**
+             * High Value Ack
+             * @default false
+             */
+            high_value_ack: boolean;
+        };
+        /** PreviewRequest */
+        PreviewRequest: {
+            /** Budget Cap */
+            budget_cap?: number | null;
+        };
+        /** PreviewView */
+        PreviewView: {
+            /** Confirmation Id */
+            confirmation_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /** Items */
+            items: components["schemas"]["CartLine"][];
+            /** Total */
+            total: number;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /** Eta Basis */
+            eta_basis: string;
+            /** Requires High Value Ack */
+            requires_high_value_ack: boolean;
+            delivery: components["schemas"]["Delivery"];
+            /** Budget Cap */
+            budget_cap: number | null;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ProfilePatch */
         ProfilePatch: {
             /** Name */
@@ -480,6 +836,13 @@ export interface components {
             }[];
             /** Diet Unset */
             diet_unset: boolean;
+        };
+        /** RestaurantRef */
+        RestaurantRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** RestaurantView */
         RestaurantView: {
@@ -533,6 +896,11 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** SetQuantity */
+        SetQuantity: {
+            /** Quantity */
+            quantity: number;
+        };
         /** SignupRequest */
         SignupRequest: {
             /** Email */
@@ -541,6 +909,15 @@ export interface components {
             password: string;
             /** Name */
             name: string;
+        };
+        /** Simulation */
+        Simulation: {
+            /** Time Scale */
+            time_scale: number;
+            /** Mode */
+            mode: string;
+            /** Note */
+            note?: string | null;
         };
         /** UserView */
         UserView: {
@@ -566,6 +943,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Violation */
+        Violation: {
+            /** Code */
+            code: string;
+            /** Dish Id */
+            dish_id?: string | null;
+            /** Detail */
+            detail?: string | null;
         };
     };
     responses: never;
@@ -1028,6 +1414,358 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DishSearchView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_cart_api_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+        };
+    };
+    clear_api_cart_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    validate_api_cart_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartValidation"];
+                };
+            };
+        };
+    };
+    add_api_cart_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddItem"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_api_cart_items__dish_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dish_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetQuantity"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_cart_items__dish_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dish_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_orders_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_orders_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_api_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PlaceRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    track_api_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_orders__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_api_orders__order_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Last-Event-ID"?: number | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -14,6 +14,7 @@ from app.core.context import CallerContext
 from app.core.errors import AppError, ErrorCode
 from app.db.uow import UnitOfWork
 from app.models.identity import UserProfile
+from app.repositories.commerce import CommerceRepository
 from app.repositories.identity import IdentityRepository
 from app.schemas.auth import (
     AddressView,
@@ -92,6 +93,10 @@ class ProfileService:
                 if not name:
                     raise AppError(ErrorCode.VALIDATION_ERROR)
                 user.name = name
+            delivery_changed = any(
+                field in fields and getattr(profile, field) != getattr(data, field)
+                for field in ("address_text", "lat", "lng", "city")
+            )
             for field in ("address_text", "lat", "lng", "city", "diet", "default_budget"):
                 if field in fields:
                     setattr(profile, field, getattr(data, field))
@@ -109,6 +114,11 @@ class ProfileService:
                 profile.allergens_raw = data.allergens
                 canonical, _, _ = normalize_allergens(data.allergens)
                 await repo.replace_allergens(caller, canonical)
+            if delivery_changed:
+                commerce = CommerceRepository(uow.session, caller)
+                cart = await commerce.cart(lock=True)
+                if cart:
+                    await commerce.invalidate(cart, "STALE")
             profile.updated_at = self.clock.now()
             _, _, warnings = normalize_allergens(profile.allergens_raw)
             return ProfileResponse(profile=self._profile_view(profile), warnings=warnings)

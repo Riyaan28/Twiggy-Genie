@@ -14,10 +14,13 @@ from fastapi.staticfiles import StaticFiles
 from app.agent.checkpointer import open_checkpointer
 from app.api.routers.auth import router as auth_router
 from app.api.routers.catalogue import router as catalogue_router
+from app.api.routers.commerce import router as commerce_router
 from app.api.routers.eval import router as eval_router
 from app.api.routers.health import router as health_router
 from app.api.routers.me import router as me_router
 from app.api.routers.public import router as public_router
+from app.api.routers.testhooks import CommerceClock
+from app.api.routers.testhooks import router as testhooks_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.ratelimit import RateLimiter
@@ -65,6 +68,8 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     )
 
     application.state.settings = cfg
+    application.state.order_streams = {}
+    application.state.commerce_clock = CommerceClock()
     application.state.rate_limiter = RateLimiter()
 
     # Middleware order: outer-most executes first on request.
@@ -74,7 +79,14 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
         allow_origins=cfg.allowed_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Participant-Secret"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-Participant-Secret",
+            "Last-Event-ID",
+            "X-Test-Hook-Key",
+        ],
         expose_headers=["X-Request-ID", "X-Twiggy-Unrecognized-Allergens", "Retry-After"],
     )
     application.add_middleware(SecurityHeadersMiddleware, is_production=cfg.is_production)
@@ -87,6 +99,9 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(eval_router)
     application.include_router(public_router)
     application.include_router(catalogue_router)
+    application.include_router(commerce_router)
+    if cfg.enable_test_hooks and not cfg.is_production:
+        application.include_router(testhooks_router)
 
     if (STATIC_DIR / "index.html").is_file():
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -15,15 +16,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import auth_service, profile_service, token_service
 from app.api.routers.catalogue import catalog_service
+from app.api.routers.commerce import carts, confirmations, orders
 from app.core.clock import FakeClock, SystemClock
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.security import token_hash
 from app.db.engine import create_engine_from_url
 from app.main import create_app
+from app.models.catalogue import Dish, Restaurant
 from app.models.identity import ApiToken, User, UserAllergen, UserProfile
 from app.services.auth import AuthService
+from app.services.cart import CartService
 from app.services.catalogue import CatalogService
+from app.services.confirmation import ConfirmationService
+from app.services.orders import OrderService
 from app.services.profile import ProfileService
 
 PASSWORD = "an unusual test passphrase 314159"
@@ -34,6 +40,7 @@ class Harness:
     client: httpx.AsyncClient
     factory: async_sessionmaker[AsyncSession]
     service: AuthService
+    clock: FakeClock
     users: list[UUID] = field(default_factory=list)
 
     async def signup(self) -> tuple[dict[str, str], str]:
@@ -74,11 +81,15 @@ async def auth_harness() -> AsyncIterator[Harness]:
     app.dependency_overrides[auth_service] = lambda: service
     app.dependency_overrides[profile_service] = lambda: ProfileService(factory)
     app.dependency_overrides[token_service] = lambda: service.tokens
+    clock = FakeClock(SystemClock().now())
+    app.dependency_overrides[carts] = lambda: CartService(factory, settings, clock)
+    app.dependency_overrides[confirmations] = lambda: ConfirmationService(factory, settings, clock)
+    app.dependency_overrides[orders] = lambda: OrderService(factory, settings, clock)
     app.dependency_overrides[catalog_service] = lambda: CatalogService(factory, settings)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        harness = Harness(client, factory, service)
+        harness = Harness(client, factory, service, clock)
         try:
             yield harness
         finally:
@@ -387,3 +398,234 @@ async def test_catalogue_combined_filters_and_location(auth_harness: Harness) ->
     fallback = await h.client.get("/api/restaurants?city=Mumbai&limit=25", headers=headers)
     assert fallback.json()["delivery_basis"] == "city_centroid_fallback"
     assert all(r["eta_basis"] == "city_centroid_fallback" for r in fallback.json()["restaurants"])
+
+
+async def test_atomic_commerce_and_order_isolation(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    stranger, _ = await h.signup()
+    add = await h.client.post(
+        "/api/cart/items", headers=headers, json={"dish_id": "D0001", "quantity": 6}
+    )
+    assert add.status_code == 200, add.text
+    assert add.json()["total"] == 2058
+    preview = await h.client.post("/api/orders/preview", headers=headers)
+    assert preview.status_code == 200, preview.text
+    confirmation = preview.json()["confirmation_id"]
+    payload = {"confirmation_id": confirmation}
+    for principal, expected in ((stranger, 404), (headers, 409)):
+        response = await h.client.post("/api/orders", headers=principal, json=payload)
+        assert response.status_code == expected, response.text
+    results = await asyncio.gather(
+        *(
+            h.client.post("/api/orders", headers=headers, json={**payload, "high_value_ack": True})
+            for _ in range(20)
+        )
+    )
+    assert sum(r.status_code == 201 for r in results) == 1
+    order = next(r.json() for r in results if r.status_code == 201)
+    for r in results:
+        if r.status_code != 201:
+            assert r.json()["error"]["code"] == "CONFIRMATION_ALREADY_USED", r.text
+    path = "/api/orders/" + order["order_id"]
+    assert (await h.client.get(path, headers=stranger)).status_code == 404
+    h.clock.advance(seconds=12)
+    response = await h.client.get(path, headers=headers)
+    assert response.json()["status"] == "ACCEPTED"
+    cancelled = await h.client.post(path + "/cancel", headers=headers)
+    assert cancelled.json()["status"] == "CANCELLED"
+    assert (await h.client.post(path + "/cancel", headers=headers)).status_code == 409
+
+
+async def test_cart_edits_supersede_expire_and_enforce_budget(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+
+    async def add(**extra: object) -> httpx.Response:
+        return await h.client.post(
+            "/api/cart/items", headers=headers, json={"dish_id": "D0001", **extra}
+        )
+
+    async def preview() -> str:
+        response = await h.client.post("/api/orders/preview", headers=headers)
+        assert response.status_code == 200, response.text
+        return str(response.json()["confirmation_id"])
+
+    async def reject(token: str, code: str) -> None:
+        response = await h.client.post(
+            "/api/orders", headers=headers, json={"confirmation_id": token}
+        )
+        assert response.json()["error"]["code"] == code, response.text
+
+    blocked = await add(budget_cap=300)
+    assert blocked.json()["error"]["code"] == "BUDGET_EXCEEDED"
+    assert (await h.client.get("/api/cart", headers=headers)).json()["items"] == []
+    assert (await add()).status_code == 200
+    first, second = await preview(), await preview()
+    await reject(first, "CONFIRMATION_SUPERSEDED")
+    assert (await add()).status_code == 200
+    await reject(second, "CONFIRMATION_STALE")
+    last = await preview()
+    h.clock.advance(seconds=601)
+    await reject(last, "CONFIRMATION_EXPIRED")
+
+
+async def test_revalidate_price_availability_and_profile(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+
+    async def preview() -> str:
+        result = await h.client.post("/api/orders/preview", headers=headers)
+        assert result.status_code == 200, result.text
+        return str(result.json()["confirmation_id"])
+
+    async def place(token: str) -> httpx.Response:
+        return await h.client.post("/api/orders", headers=headers, json={"confirmation_id": token})
+
+    cart = await h.client.post("/api/cart/items", headers=headers, json={"dish_id": "D0001"})
+    assert cart.status_code == 200
+    token = await preview()
+    async with h.factory.begin() as session:
+        await session.execute(update(Dish).where(Dish.id == "D0001").values(price=344))
+    try:
+        view = await h.client.post("/api/cart/validate", headers=headers)
+        assert view.json()["valid"]
+        assert "PRICE_CHANGED:D0001" in view.json()["cart"]["warnings"]
+        assert (await place(token)).json()["error"]["code"] == "PRICE_CHANGED"
+    finally:
+        async with h.factory.begin() as session:
+            await session.execute(update(Dish).where(Dish.id == "D0001").values(price=343))
+    async with h.factory.begin() as session:
+        await session.execute(
+            update(Restaurant).where(Restaurant.id == "R001").values(is_open=False)
+        )
+    try:
+        assert (await place(token)).json()["error"]["code"] == "RESTAURANT_CLOSED"
+    finally:
+        async with h.factory.begin() as session:
+            await session.execute(
+                update(Restaurant).where(Restaurant.id == "R001").values(is_open=True)
+            )
+    async with h.factory.begin() as session:
+        await session.execute(
+            update(Dish).where(Dish.id == "D0001").values(allergens_raw=["peanut"])
+        )
+    try:
+        await h.client.patch("/api/me/profile", headers=headers, json={"allergens": ["peanuts"]})
+        invalid = await place(token)
+        assert invalid.json()["error"]["code"] == "CONFIRMATION_STALE"
+        assert invalid.json()["error"]["details"]["violations"][0]["code"] == "ALLERGEN_BLOCKED"
+        assert (await h.client.post("/api/orders/preview", headers=headers)).status_code == 409
+    finally:
+        async with h.factory.begin() as session:
+            await session.execute(update(Dish).where(Dish.id == "D0001").values(allergens_raw=[]))
+
+
+async def test_order_catch_up_and_stream_replay(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    assert (
+        await h.client.post("/api/cart/items", headers=headers, json={"dish_id": "D0001"})
+    ).status_code == 200
+    preview = await h.client.post("/api/orders/preview", headers=headers)
+    placed = await h.client.post(
+        "/api/orders", headers=headers, json={"confirmation_id": preview.json()["confirmation_id"]}
+    )
+    assert placed.status_code == 201
+    path = "/api/orders/" + placed.json()["order_no"]
+    h.clock.advance(seconds=660)
+    first, second = await asyncio.gather(
+        h.client.get(path, headers=headers), h.client.get(path, headers=headers)
+    )
+    expected = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+    for response in (first, second):
+        assert [entry["status"] for entry in response.json()["history"]] == expected
+    stream = await h.client.get(path + "/events", headers={**headers, "Last-Event-ID": "0"})
+    assert stream.status_code == 200 and stream.text.count("event: order_status") == 5
+    assert (await h.client.post(path + "/cancel", headers=headers)).status_code == 409
+    assert (await h.client.get("/api/orders", headers=headers)).json()["orders"][0][
+        "status"
+    ] == "DELIVERED"
+
+
+async def test_confirmation_threshold_missing_and_fabricated(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    missing = await h.client.post("/api/orders", headers=headers)
+    assert missing.json()["error"]["code"] == "CONFIRMATION_REQUIRED"
+    fabricated = await h.client.post(
+        "/api/orders", headers=headers, json={"confirmation_id": "cnf_" + "A" * 22}
+    )
+    assert fabricated.json()["error"]["code"] == "CONFIRMATION_NOT_FOUND"
+    async with h.factory.begin() as session:
+        await session.execute(update(Dish).where(Dish.id == "D0001").values(price=200))
+    try:
+        result = await h.client.post(
+            "/api/cart/items", headers=headers, json={"dish_id": "D0001", "quantity": 10}
+        )
+        assert result.json()["total"] == 2000
+        preview = await h.client.post("/api/orders/preview", headers=headers)
+        assert preview.json()["requires_high_value_ack"] is False
+        result = await h.client.post(
+            "/api/orders",
+            headers=headers,
+            json={"confirmation_id": preview.json()["confirmation_id"]},
+        )
+        assert result.status_code == 201, result.text
+    finally:
+        async with h.factory.begin() as session:
+            await session.execute(update(Dish).where(Dish.id == "D0001").values(price=343))
+    tracked = await h.client.get("/api/orders/" + result.json()["order_id"], headers=headers)
+    assert tracked.json()["items"][0]["unit_price"] == 200
+
+
+async def test_opt_in_commerce_hooks(
+    auth_harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.routers import testhooks
+
+    h = auth_harness
+    headers, _ = await h.signup()
+    disabled = await h.client.post(
+        "/api/test-hooks/clock", headers=headers, json={"offset_seconds": 660}
+    )
+    assert disabled.status_code == 404
+    settings = h.service.settings.model_copy(
+        update={
+            "enable_test_hooks": True,
+            "test_hook_key": "isolated-test-hook-key",
+        }
+    )
+    hooked = create_app(settings, manage_database=False)
+    hooked.dependency_overrides[token_service] = lambda: h.service.tokens
+    monkeypatch.setattr(testhooks, "get_session_factory", lambda _: h.factory)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=hooked), base_url="http://test"
+    ) as client:
+        denied = await client.post(
+            "/api/test-hooks/clock", headers=headers, json={"offset_seconds": 660}
+        )
+        assert denied.status_code == 404
+        key = {**headers, "X-Test-Hook-Key": "isolated-test-hook-key"}
+        before = hooked.state.commerce_clock.now()
+        result = await client.post(
+            "/api/test-hooks/clock", headers=key, json={"offset_seconds": 660}
+        )
+        assert result.status_code == 204
+        assert (hooked.state.commerce_clock.now() - before).total_seconds() >= 660
+        assert (
+            await client.post(
+                "/api/test-hooks/restaurants/R001/open", headers=key, json={"is_open": False}
+            )
+        ).status_code == 204
+        assert (
+            await client.post(
+                "/api/test-hooks/dishes/D0001/price", headers=key, json={"price": 200}
+            )
+        ).status_code == 204
+        assert (await client.post("/api/test-hooks/reset", headers=key)).status_code == 204
+        async with h.factory() as session:
+            dish = await session.get(Dish, "D0001")
+            restaurant = await session.get(Restaurant, "R001")
+            assert dish and dish.price == 343
+            assert restaurant and restaurant.is_open
