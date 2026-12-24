@@ -120,6 +120,7 @@ function GeniePage({ token }: { token: string }) {
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
           if (event.startsWith("event: interrupt")) setNotice("Review the preview, then approve or decline.");
+          if (event.startsWith("event: tool_call")) setMessages(current => [...current, {role: "Tool", content: "Checking your request…"}]);
         }
       }
       if (!decision) {
@@ -138,6 +139,33 @@ function GeniePage({ token }: { token: string }) {
         placeholder="Ask Genie what to eat" disabled={busy} /><button disabled={busy}>Send</button>
     </form><button onClick={() => void send("approve")} disabled={busy}>Approve</button>
     <button onClick={() => void send("decline")} disabled={busy}>Decline</button></section>;
+}
+
+function CartPage({ token }: { token: string }) {
+  const [cart, setCart] = useState<{items: {name: string; quantity: number; line_total: number}[]; total: number} | null>(null);
+  useEffect(() => { api<typeof cart>("/api/cart", token).then(setCart).catch(() => setCart(null)); }, [token]);
+  return <section><h2>Your cart</h2>{cart?.items.length ? <><div className="cards">{cart.items.map(item => <article key={item.name}><strong>{item.name}</strong><p>{item.quantity} × ₹{item.line_total}</p></article>)}</div><h3>Total ₹{cart.total}</h3></> : <p>Your cart is empty.</p>}</section>;
+}
+
+function OrdersPage({ token }: { token: string }) {
+  const [orders, setOrders] = useState<{order_id: string; order_no: string; status: string; total: number}[]>([]);
+  const [selected, setSelected] = useState("");
+  const [status, setStatus] = useState("");
+  useEffect(() => { api<{orders: typeof orders}>("/api/orders", token).then(data => { setOrders(data.orders); setSelected(data.orders[0]?.order_no ?? ""); }).catch(() => setOrders([])); }, [token]);
+  useEffect(() => {
+    if (!selected) return;
+    let stopped = false; let delay = 1000;
+    async function connect() {
+      try {
+        const response = await fetch(`/api/orders/${selected}/events`, {headers: {Authorization: `Bearer ${token}`, Accept: "text/event-stream"}});
+        if (!response.ok || !response.body) throw new Error("Order stream failed");
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; delay = 1000;
+        while (!stopped) { const chunk = await reader.read(); if (chunk.done) break; buffer += decoder.decode(chunk.value); const events = buffer.split("\n\n"); buffer = events.pop() ?? ""; for (const event of events) { const line = event.split("data: ")[1]; if (line) { const data = JSON.parse(line) as {status?: string}; if (data.status) setStatus(data.status); } } }
+      } catch { if (!stopped) { await new Promise(resolve => setTimeout(resolve, delay)); delay = Math.min(delay * 2, 30000); void connect(); } }
+    }
+    void connect(); return () => { stopped = true; };
+  }, [selected, token]);
+  return <section><h2>Orders</h2>{orders.map(order => <article key={order.order_id} onClick={() => setSelected(order.order_no)}><strong>{order.order_no}</strong><p>{status && selected === order.order_no ? status : order.status} · ₹{order.total}</p></article>)}</section>;
 }
 
 function Workspace() {
@@ -163,14 +191,14 @@ function Workspace() {
       setToken("");
     }
   }
-  return <main className="shell"><header><h1>Twiggy Genie</h1>{token && <nav><Link to="/restaurants">Browse</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</header>
+  return <main className="shell"><header><h1>Twiggy Genie</h1>{token && <nav><Link to="/restaurants">Browse</Link> <Link to="/genie">Genie</Link> <Link to="/cart">Cart</Link> <Link to="/orders">Orders</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</header>
     {!token ? <form onSubmit={e => void submit(e)}><h2>{signup ? "Create account" : "Sign in"}</h2>
       {signup && <label>Name <input required value={name} onChange={e => setName(e.target.value)} /></label>}
       <label>Email <input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password <input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
       <button>{signup ? "Sign up" : "Sign in"}</button><button type="button" onClick={() => setSignup(!signup)}>{signup ? "Sign in instead" : "Create account"}</button>
       {error && <p role="alert">{error}</p>}</form> :
-      <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} />
+      <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<CartPage token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
   </main>;
 }

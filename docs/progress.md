@@ -27,7 +27,11 @@ recovery. The graph contains no free-form tool loop.
   full interrupt resume coverage against a running checkpoint database.
 - Frontend `/genie` now creates a conversation, sends text or approval decisions,
   parses SSE message and interrupt events, and renders approval controls. The
-  frontend build, lint, and two tests pass.
+  frontend build, lint, and three tests pass.
+- Chapter 34 event handling now renders `progress`, `tool_call`, `token`,
+  `preview`, `interrupt`, and `done` events. Dedicated Cart and Orders pages are
+  available. Orders reconnect with exponential backoff when their SSE stream
+  drops and display status transitions from the order stream.
 
 ## Phase 5 — MCP server · 2026-12-23
 
