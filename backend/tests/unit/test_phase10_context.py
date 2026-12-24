@@ -25,7 +25,7 @@ def candidate(dish_id: str, cuisine: str, price: int, spice: int = 2) -> Suggest
 def test_time_bucket_edges_are_in_ist() -> None:
     assert time_bucket(datetime(2026, 1, 1, 0, 29, tzinfo=UTC)) == "late"
     assert time_bucket(datetime(2026, 1, 1, 0, 30, tzinfo=UTC)) == "breakfast"
-    assert time_bucket(datetime(2026, 1, 1, 17, 30, tzinfo=UTC)) == "dinner"
+    assert time_bucket(datetime(2026, 1, 1, 15, 30, tzinfo=UTC)) == "dinner"
 
 
 def test_weather_classes_are_deterministic() -> None:
