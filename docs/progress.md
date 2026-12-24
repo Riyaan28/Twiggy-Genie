@@ -9,6 +9,43 @@ safe-error and security-header checks, and rate-limit expiry tests. The CI
 failure from Phase 7 was fixed before this phase began. Ruff, mypy, and the
 security tests pass locally.
 
+### Phase 8 review and CI evidence · 2026-12-24
+
+GitHub Actions run [51618483652](https://github.com/Riyaan28/Twiggy-Genie/actions/runs/51618483652)
+completed successfully. The backend job provisioned PostgreSQL, applied the
+migrations, seeded the competition data, ran the full pytest suite with
+coverage, and verified generated OpenAPI types. Ruff, formatting, mypy,
+import-linter, and the database-backed tests all passed. The frontend job
+passed npm installation, TypeScript, ESLint, Vitest, and the production build.
+The audit job passed pip-audit, npm audit at the high threshold, and the
+credential-format scan.
+
+Phase 8 requirements evidenced by the current implementation and CI are
+FR-SEC-004, FR-SEC-006, FR-SEC-007, BR-01, BR-02, BR-13, BR-29, and the
+security-header, request-size, rate-limit, secret-scrubbing, safe-error,
+caller-scoped repository, MCP host/origin, audit, and graph-policy checks
+already present in the phase and earlier suites. No violation was reported by
+the CI run.
+
+The Phase 8 Definition of Done is recorded as **conditional**. The CI run is
+green, but a dedicated named matrix for every TC-INJ-001…010 and TC-SEC-001…010
+case through REST, MCP, and the graph has not yet been added. The existing
+tests cover the implemented controls and the database-backed isolation paths,
+but they do not provide one-to-one traceability for all twenty SRS test IDs.
+This is DEV-23 and remains a Phase 9 prerequisite. The local Docker engine was
+also unavailable during the review; PostgreSQL evidence therefore comes from
+the GitHub runner.
+
+### Phase 9 preparation · 2026-12-24
+
+Chapter 39 and 45.11 were reviewed. Phase 9 will add the reproducible
+evaluation CLI, oracle, replay cache, hidden-test simulation, result JSON and
+`docs/eval/latest.md` generation, plus the `/api/eval/*` run/result surface
+where required by the existing schema. The implementation must run `core25`
+before `all40`, support `fake`, `replay`, and `live` modes, keep safety
+counters at zero, and preserve failures in the generated README table. The
+entry checklist is in [`docs/eval/phase9_plan.md`](eval/phase9_plan.md).
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

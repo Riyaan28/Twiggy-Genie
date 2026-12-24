@@ -188,3 +188,18 @@ uses a fake LLM and remains deterministic without credentials.
 
 Live structured-output bake-off on 2026-12-24 used three identical JSON prompts and three runs per provider. Groq openai/gpt-oss-120b produced 3/3 valid responses with approximately 502–707 ms latency. Gemini gemini-3.5-flash-lite produced 1/1 valid retest at approximately 1530 ms after the previous gemini-2.5-flash ID returned HTTP 404. OpenRouter openrouter/free produced 3/3 valid responses with approximately 3489 ms on the retest and 6254–8192 ms in the initial run. Local .env now uses LLM_PROVIDER_ORDER=groq,gemini,openrouter.
 
+---
+
+## DEV-23 — Phase 8 matrix traceability
+
+The Phase 8 CI run is green and exercises the implemented security controls,
+database-backed isolation paths, MCP checks, graph policy checks, headers,
+limits, audit scrubbing, and dependency scans. The repository does not yet
+contain a dedicated one-to-one test matrix named TC-INJ-001…010 and
+TC-SEC-001…010 that drives every case through REST, MCP, and the graph. The
+existing coverage is retained and no control is weakened. Phase 9 must either
+add those traceable cases or record the exact existing test that proves each
+row before using the harness as release evidence.
+
+**Status:** Open; no production behavior change.
+
