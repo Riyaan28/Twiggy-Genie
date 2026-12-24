@@ -6,7 +6,7 @@ from typing import Any
 from app.agent.llm.router import LlmClient
 from app.core.clock import Clock
 from app.core.context import CallerContext
-from app.mcp.gateway import ToolGateway
+from app.core.gateway import ToolGateway
 from app.services.context_loader import ContextLoader
 
 
