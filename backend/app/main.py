@@ -27,9 +27,9 @@ from app.api.routers.eval import router as eval_router
 from app.api.routers.health import router as health_router
 from app.api.routers.me import router as me_router
 from app.api.routers.public import router as public_router
+from app.api.routers.suggestions import router as suggestions_router
 from app.api.routers.testhooks import CommerceClock
 from app.api.routers.testhooks import router as testhooks_router
-from app.api.routers.suggestions import router as suggestions_router
 from app.core.clock import SystemClock
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
