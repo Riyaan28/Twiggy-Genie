@@ -98,6 +98,15 @@ fallbacks, and a facts-first name-preservation check. Added TC-HIN coverage for
 Latin Hinglish, Devanagari quantities, strict `haan`, and verbatim names.
 Live-model TC-HIN-001 remains conditional on configured provider credentials.
 
+### Phase 10 B3 — Group ordering core
+
+Added hashed invitation and participant secrets, authenticated host creation,
+guest joins, participant-scoped eligibility checks, one-restaurant enforcement,
+per-person quantity limits, versioned item changes, and a host summary that
+exposes only display names and checked badges. TC-GRP contract/privacy coverage
+is in place. Group preview, confirmation-backed placement, participant removal,
+and group tracking SSE remain before the full B3 acceptance set is complete.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,
