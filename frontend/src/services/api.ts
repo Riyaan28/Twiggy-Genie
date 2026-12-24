@@ -3,7 +3,14 @@ export async function api<T>(path: string, token: string, options: RequestInit =
   if (token) headers.set("Authorization", "Bearer " + token);
   if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...options, headers });
-  if (!response.ok) throw new Error("Request failed (" + response.status + ")");
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body = await response.json() as { detail?: unknown };
+      detail = Array.isArray(body.detail) ? body.detail.map(item => typeof item === "object" && item && "msg" in item ? String(item.msg) : String(item)).join("; ") : body.detail ? String(body.detail) : "";
+    } catch { /* non-JSON response */ }
+    throw new Error(detail || `Request failed (${response.status})`);
+  }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 

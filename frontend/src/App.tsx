@@ -191,6 +191,8 @@ function Workspace() {
   const [name, setName] = useState("");
   const [signup, setSignup] = useState(false);
   const [error, setError] = useState("");
+  const [dark, setDark] = useState(() => localStorage.getItem("twiggy-theme") === "dark");
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; localStorage.setItem("twiggy-theme", dark ? "dark" : "light"); }, [dark]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -207,12 +209,12 @@ function Workspace() {
       setToken("");
     }
   }
-  return <main className="shell"><header><h1>Twiggy Genie</h1>{token && <nav><Link to="/restaurants">Browse</Link> <Link to="/genie">Genie</Link> <Link to="/cart">Cart</Link> <Link to="/orders">Orders</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</header>
+  return <main className="shell"><header><Link className="brand" to="/"><span className="brand-mark">✦</span><span>Twiggy <em>Genie</em></span></Link><div className="header-actions"><button className="theme-toggle" onClick={() => setDark(value => !value)} aria-label="Toggle dark mode">{dark ? "☀ Light" : "☾ Dark"}</button>{token && <nav><Link to="/restaurants">Browse</Link> <Link to="/genie">Genie</Link> <Link to="/cart">Cart</Link> <Link to="/orders">Orders</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</div></header>
     {!token ? <form onSubmit={e => void submit(e)}><h2>{signup ? "Create account" : "Sign in"}</h2>
       {signup && <label>Name <input required value={name} onChange={e => setName(e.target.value)} /></label>}
       <label>Email <input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Password <input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
-      <button>{signup ? "Sign up" : "Sign in"}</button><button type="button" onClick={() => setSignup(!signup)}>{signup ? "Sign in instead" : "Create account"}</button>
+      <label>Password <input type="password" required minLength={signup ? 10 : 1} value={password} onChange={e => setPassword(e.target.value)} />{signup && <small>Use at least 10 characters.</small>}</label>
+      <button className="primary">{signup ? "Create account" : "Sign in"}</button><button className="link-button" type="button" onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Already have an account? Sign in" : "New here? Create an account"}</button>
       {error && <p role="alert">{error}</p>}</form> :
       <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<CartPage token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
