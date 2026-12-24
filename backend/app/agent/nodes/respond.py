@@ -82,6 +82,9 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
     deps = runtime.context
     fallback = template(state)
     reply_style = state.get("reply_style", "en")
+    facts = state.get("facts", {})
+    if not facts and not state.get("preview_card") and not state.get("order_view"):
+        return {"assistant_message": fallback, "cards": []}
     try:
         result = await deps.llm.complete(
             [
@@ -109,7 +112,6 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         )
     except Exception:
         message = fallback
-    facts = state.get("facts", {})
     cards = [state["preview_card"]] if state.get("preview_card") else []
     if not cards and facts.get("options"):
         cards = [
