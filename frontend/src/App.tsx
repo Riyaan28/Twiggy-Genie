@@ -10,7 +10,7 @@ const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 function Suggestions({ token }: { token: string }) {
   const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
   useEffect(() => { api<typeof data>("/api/suggestions?limit=3", token).then(setData).catch(() => setData(null)); }, [token]);
-  if (!data?.items.length) return null;
+  if (!data?.items?.length) return null;
   return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : ""}</p><div className="cards">{data.items.map(item =>
     <article key={item.dish.id}><strong>{item.dish.name}</strong><p>{item.restaurant.name} · ₹{item.dish.price}</p><small>{item.reason_codes.join(" · ")}</small></article>)}</div></section>;
 }
