@@ -538,6 +538,52 @@ class GroupService:
             # Rendering uses the transaction session, so it sees the new order and event.
             return await OrderService(self.factory, self.settings, self.clock).render(repo, order)
 
+    async def cancel(self, caller: CallerContext, group_id: UUID) -> None:
+        async with UnitOfWork(self.factory) as uow:
+            session = uow.session
+            group = await session.scalar(
+                select(GroupOrder)
+                .where(GroupOrder.id == group_id, GroupOrder.host_user_id == UUID(caller.user_id))
+                .with_for_update()
+            )
+            if group is None:
+                raise AppError(ErrorCode.NOT_FOUND)
+            if group.status not in {"OPEN", "LOCKED"}:
+                raise AppError(ErrorCode.CANCEL_NOT_ALLOWED)
+            await session.execute(
+                update(OrderConfirmation)
+                .where(
+                    OrderConfirmation.group_id == group.id,
+                    OrderConfirmation.status == "ISSUED",
+                )
+                .values(status="SUPERSEDED")
+            )
+            group.status = "CANCELLED"
+
+    async def public_status(self, token: str) -> dict[str, object]:
+        async with self.factory() as session:
+            group = await self._group(session, token)
+            participants = list(
+                await session.scalars(
+                    select(GroupParticipant.display_name).where(
+                        GroupParticipant.group_id == group.id,
+                        GroupParticipant.left_at.is_(None),
+                    )
+                )
+            )
+            order_status: str | None = None
+            if group.order_id:
+                order = await session.get(Order, group.order_id)
+                order_status = order.status if order else None
+            return {
+                "group_id": str(group.id),
+                "status": group.status,
+                "order_status": order_status,
+                "participants": participants,
+                "version": group.version,
+                "expires_at": group.expires_at.isoformat(),
+            }
+
     async def summary(self, caller: CallerContext, group_id: UUID) -> GroupView:
         async with self.factory() as session:
             group = await session.scalar(

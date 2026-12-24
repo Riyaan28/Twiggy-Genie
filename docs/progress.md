@@ -115,6 +115,10 @@ placement consumes the matching host-owned confirmation atomically, rechecks
 eligibility and high-value acknowledgement, and creates an order with the group
 and participant line references. Group cancel and public tracking SSE remain.
 
+Added host group cancellation and a token-based public `GET /api/g/{token}/events`
+SSE stream. The stream reports group/order status, version, expiry and display
+names only, and terminates on cancellation, expiry or delivery.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

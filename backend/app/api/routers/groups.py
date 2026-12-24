@@ -1,9 +1,14 @@
 """Group-order REST endpoints."""
 
+import json
+from collections.abc import AsyncIterator
+from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, Header, Path, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import CallerDep
 from app.core.errors import AppError, ErrorCode
@@ -77,3 +82,39 @@ async def remove_participant(
     group_id: UUID, participant_id: UUID, caller: CallerDep, request: Request
 ) -> None:
     await service(request).remove_participant(caller, group_id, participant_id)
+
+
+@router.post("/groups/{group_id}/cancel", status_code=204)
+async def cancel(group_id: UUID, caller: CallerDep, request: Request) -> None:
+    await service(request).cancel(caller, group_id)
+
+
+@router.get("/g/{token}/events", response_class=StreamingResponse)
+async def events(token: Token, request: Request) -> StreamingResponse:
+    group_service = service(request)
+
+    async def generate() -> AsyncIterator[str]:
+        last: str | None = None
+        deadline = monotonic() + 900
+        while monotonic() < deadline and not await request.is_disconnected():
+            try:
+                payload = await group_service.public_status(token)
+            except AppError:
+                break
+            fingerprint = json.dumps(payload, sort_keys=True)
+            if fingerprint != last:
+                yield f"event: group_status\ndata: {json.dumps(payload)}\n\n"
+                last = fingerprint
+            if (
+                payload["status"] in {"CANCELLED", "EXPIRED"}
+                or payload["order_status"] == "DELIVERED"
+            ):
+                break
+            yield ": heartbeat\n\n"
+            await anyio.sleep(5)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
