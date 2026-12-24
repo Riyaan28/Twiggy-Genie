@@ -85,6 +85,22 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
     facts = state.get("facts", {})
     if not facts and not state.get("preview_card") and not state.get("order_view"):
         return {"assistant_message": fallback, "cards": []}
+    if facts.get("options") or facts.get("cart") or facts.get("order") or state.get("preview_card"):
+        cards = [state["preview_card"]] if state.get("preview_card") else []
+        if not cards and facts.get("options"):
+            cards = [
+                {
+                    "type": "dish",
+                    "dish_id": option.get("id"),
+                    "name": option.get("name"),
+                    "restaurant_name": option.get("restaurant_name"),
+                    "price": option.get("price"),
+                    "eta_minutes": option.get("eta_minutes"),
+                    "eligible": option.get("eligible", True),
+                }
+                for option in facts["options"][:3]
+            ]
+        return {"assistant_message": fallback, "cards": cards}
     try:
         result = await deps.llm.complete(
             [
