@@ -112,15 +112,18 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
     facts = state.get("facts", {})
     cards = [state["preview_card"]] if state.get("preview_card") else []
     if not cards and facts.get("options"):
-        cards = [{
-            "type": "dish",
-            "dish_id": option.get("id"),
-            "name": option.get("name"),
-            "restaurant_name": option.get("restaurant_name"),
-            "price": option.get("price"),
-            "eta_minutes": option.get("eta_minutes"),
-            "eligible": option.get("eligible", True),
-        } for option in facts["options"][:3]]
+        cards = [
+            {
+                "type": "dish",
+                "dish_id": option.get("id"),
+                "name": option.get("name"),
+                "restaurant_name": option.get("restaurant_name"),
+                "price": option.get("price"),
+                "eta_minutes": option.get("eta_minutes"),
+                "eligible": option.get("eligible", True),
+            }
+            for option in facts["options"][:3]
+        ]
     return {
         "assistant_message": message,
         "cards": cards,
