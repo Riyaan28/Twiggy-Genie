@@ -6,7 +6,6 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.agent.state import GenieState
 from app.core.context import CallerContext
 from app.core.errors import AppError, ErrorCode
 from app.db.uow import UnitOfWork
@@ -73,7 +72,7 @@ class ConversationService:
         if decision and not conversation.gate_pending:
             raise AppError(ErrorCode.NO_PENDING_PREVIEW)
         deps = self.deps_factory(caller)
-        state: GenieState = {
+        state: dict[str, Any] = {
             "conversation_id": str(conversation_id),
             "user_id": caller.user_id,
             "text": text or "",
