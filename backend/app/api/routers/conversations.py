@@ -71,8 +71,11 @@ async def turn(
     async def stream() -> AsyncIterator[str]:
         yield 'event: progress\ndata: {"node":"graph","label":"Preparing your request"}\n\n'
         for call in result.get("tool_calls", []):
-            payload = {"call_id": call.get("call_id", "unknown"), "tool": call.get("tool", "unknown"),
-                      "arguments": call.get("arguments", {})}
+            payload = {
+                "call_id": call.get("call_id", "unknown"),
+                "tool": call.get("tool", "unknown"),
+                "arguments": call.get("arguments", {}),
+            }
             yield f"event: tool_call\ndata: {json.dumps(payload)}\n\n"
         message = json.dumps({"text": result.get("assistant_message", "")})
         yield f"event: token\ndata: {message}\n\n"
