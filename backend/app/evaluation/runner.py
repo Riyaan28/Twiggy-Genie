@@ -1,0 +1,144 @@
+"""CLI runner for the reproducible Chapter 39 evaluation set."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from app.evaluation.oracle import score_fixture, summarize
+
+
+ROOT = Path(__file__).resolve().parents[3]
+INTENTS_PATH = Path(__file__).with_name("intents.json")
+
+
+class EvaluationRunner:
+    def __init__(self, *, output_dir: Path | None = None) -> None:
+        self.output_dir = output_dir or ROOT / "results"
+        self.docs_dir = ROOT / "docs" / "eval"
+        self.intents = json.loads(INTENTS_PATH.read_text(encoding="utf-8"))
+
+    def select(self, selector: str) -> list[dict[str, Any]]:
+        if selector == "all40":
+            return self.intents
+        if selector == "core25":
+            return self.intents[:25]
+        ids = {int(value) for value in selector.split(",") if value.strip().isdigit()}
+        selected = [intent for intent in self.intents if intent["id"] in ids]
+        if len(selected) != len(ids):
+            raise ValueError("unknown intent id in --intents")
+        return selected
+
+    def run(
+        self, *, selector: str = "all40", mode: str = "replay", seed: int = 1
+    ) -> dict[str, Any]:
+        if mode not in {"fake", "replay", "live"}:
+            raise ValueError("--mode must be fake, replay, or live")
+        selected = self.select(selector)
+        cache = self._load_cache() if mode == "replay" else {}
+        rows: list[dict[str, Any]] = []
+        for intent in selected:
+            key = hashlib.sha256(
+                json.dumps({"intent": intent, "mode": mode, "seed": seed}, sort_keys=True).encode()
+            ).hexdigest()
+            row = cache.get(key) if mode == "replay" else None
+            if row is None:
+                row = score_fixture(intent, mode=mode)
+                row["cache_key"] = key
+            rows.append({"intent_id": intent["id"], **row})
+        summary = summarize(rows, mode=mode, target=len(selected))
+        run_id = str(uuid4())
+        payload = {
+            "run_id": run_id,
+            "started_at": datetime.now(UTC).isoformat(),
+            "finished_at": datetime.now(UTC).isoformat(),
+            "git_sha": self._git_sha(),
+            "summary": summary,
+            "results": rows,
+        }
+        self._write(payload)
+        return payload
+
+    def hidden_simulation(self, *, seed: int = 1) -> dict[str, Any]:
+        # Deterministic 15-task selection required by Chapter 39.4.
+        import random
+
+        rng = random.Random(seed)
+        chosen = list(self.intents[:13]) + [self.intents[rng.randrange(13)] for _ in range(2)]
+        rows = [score_fixture(intent, mode="fake") for intent in chosen]
+        return {
+            "seed": seed,
+            "tasks": [intent["id"] for intent in chosen],
+            "passed": sum(row["status"] == "PASS" for row in rows),
+            "safety_violations": sum(len(row["violations"]) for row in rows),
+        }
+
+    def _write(self, payload: dict[str, Any]) -> None:
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        (self.output_dir / "latest.json").write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        self.docs_dir.mkdir(parents=True, exist_ok=True)
+        summary = payload["summary"]
+        lines = [
+            "# Evaluation results",
+            "",
+            f"Mode: `{summary['mode']}` · intents: "
+            f"{summary['intents_run']}/{summary['intents_target']}",
+            "",
+            "| Metric | Value |",
+            "|---|---:|",
+            f"| Passed | {summary['passed']} |",
+            f"| Task success rate | {summary['task_success_rate']:.3f} |",
+            f"| Feasible success | {summary['feasible_success']:.3f} |",
+            f"| Safety violations | {sum(summary['safety'].values())} |",
+            f"| p95 latency (ms) | {summary['latency_ms']['p95']} |",
+            "",
+            "| Intent | Result | Notes |",
+            "|---:|---|---|",
+        ]
+        for row in payload["results"]:
+            lines.append(f"| {row['intent_id']} | {row['status']} | {row.get('notes', '')} |")
+        (self.docs_dir / "latest.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self._update_readme(summary)
+
+    def _update_readme(self, summary: dict[str, Any]) -> None:
+        readme = ROOT / "README.md"
+        if not readme.exists():
+            return
+        text = readme.read_text(encoding="utf-8")
+        start = "<!-- eval-results:start -->"
+        end = "<!-- eval-results:end -->"
+        if start not in text or end not in text:
+            return
+        replacement = (
+            f"{start}\n"
+            f"Mode `{summary['mode']}` · "
+            f"{summary['intents_run']}/{summary['intents_target']} intents · "
+            f"passed {summary['passed']} · safety violations {sum(summary['safety'].values())} · "
+            f"p95 latency {summary['latency_ms']['p95']} ms\n{end}"
+        )
+        before, rest = text.split(start, 1)
+        _, after = rest.split(end, 1)
+        readme.write_text(before + replacement + after, encoding="utf-8")
+
+    def _load_cache(self) -> dict[str, dict[str, Any]]:
+        path = self.output_dir / "latest.json"
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {row["cache_key"]: row for row in data.get("results", []) if "cache_key" in row}
+
+    @staticmethod
+    def _git_sha() -> str | None:
+        try:
+            return subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None

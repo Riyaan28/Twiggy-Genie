@@ -117,7 +117,10 @@ See [the Inspector walkthrough](docs/mcp-inspector.md).
 
 ## Evaluation Results
 
-*(To be populated in Phase 9 after running the harness against `intents.json`)*
+<!-- eval-results:start -->
+No evaluation run has been recorded yet. Run `make eval` to generate
+`docs/eval/latest.md` and refresh this table from the verified result file.
+<!-- eval-results:end -->
 
 ## Deployed URL
 

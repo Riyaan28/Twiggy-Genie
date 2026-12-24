@@ -203,3 +203,15 @@ row before using the harness as release evidence.
 
 **Status:** Open; no production behavior change.
 
+---
+
+## DEV-24 — Phase 9 live adapter and persistence
+
+The first Phase 9 increment implements the fixture, oracle, fake/replay modes,
+result files, README generation, and hidden simulation. It does not yet claim
+live REST/MCP execution or database persistence into `evaluation_runs` and
+`evaluation_results`. Those paths remain explicitly open until the adapter is
+implemented and an `all40` run is recorded with real observations.
+
+**Status:** Open; Phase 9 implementation in progress.
+

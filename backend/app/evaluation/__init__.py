@@ -1,1 +1,5 @@
-"""Evaluation harness (implemented in Phase 9)."""
+"""Reproducible Chapter 39 evaluation harness."""
+
+from app.evaluation.runner import EvaluationRunner
+
+__all__ = ["EvaluationRunner"]

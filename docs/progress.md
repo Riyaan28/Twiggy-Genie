@@ -46,6 +46,22 @@ before `all40`, support `fake`, `replay`, and `live` modes, keep safety
 counters at zero, and preserve failures in the generated README table. The
 entry checklist is in [`docs/eval/phase9_plan.md`](eval/phase9_plan.md).
 
+## Phase 9 — Evaluation harness and test completion · 2026-12-24
+
+Phase 9 implementation has started. Added the Chapter 39 intent fixture set,
+independent summary oracle, deterministic fake/replay runner, result JSON and
+Markdown generation, README result markers, and the 15-task hidden simulation.
+The CLI supports `core25`, `all40`, explicit IDs, `fake`, `replay`, `live`, and
+the `--hidden` simulation command. TC-EVAL-001…006 contract tests are included.
+
+- Verified locally with compile checks and a smoke run: `core25` reports 25
+  intents and the hidden simulation reports 15/15 with zero safety violations.
+- The local backend test environment is missing the pinned LangGraph package,
+  so normal pytest collection could not run locally. CI remains required for
+  the full suite.
+- Phase 9 is **in progress**. Live REST/MCP driving, database persistence into
+  `evaluation_runs` and `evaluation_results`, and a verified `all40` run remain.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,
