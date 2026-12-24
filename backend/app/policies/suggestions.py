@@ -91,8 +91,7 @@ def rank_candidates(
         elif weather == "hot":
             weather_fit = (
                 1.0
-                if item.cuisine in {"Healthy", "Desserts", "South Indian"}
-                and item.spice_level <= 2
+                if item.cuisine in {"Healthy", "Desserts", "South Indian"} and item.spice_level <= 2
                 else 0.0
                 if item.spice_level >= 4
                 else 0.5
