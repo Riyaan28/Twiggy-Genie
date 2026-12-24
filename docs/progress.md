@@ -89,6 +89,15 @@ that already passed the shared eligibility policy. TC-CTX-001, TC-CTX-002 and
 TC-CTX-005 unit coverage is in place. B2 Hinglish, B3 groups and B1 browser
 voice remain for the next increments of this phase.
 
+### Phase 10 B2 — Hinglish deterministic layer
+
+Added `app/agent/lexicon.py`, Unicode/NFKC and Devanagari digit normalization,
+Hinglish/Hindi language detection, strict approval lexicon handling, the
+`language_hint` turn field, reply-style state, localized deterministic
+fallbacks, and a facts-first name-preservation check. Added TC-HIN coverage for
+Latin Hinglish, Devanagari quantities, strict `haan`, and verbatim names.
+Live-model TC-HIN-001 remains conditional on configured provider credentials.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

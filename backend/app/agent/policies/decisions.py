@@ -3,6 +3,7 @@
 import re
 from typing import Any, Literal
 
+from app.agent.lexicon import Language, detect_language, has_order_verb, normalize, quantity_word
 from app.core.allergens import normalize_allergens
 
 _CONFIRM = {
@@ -50,7 +51,7 @@ def clean_text(text: str) -> str:
 
 
 def confirmation(text: str) -> Literal["approve", "decline", "modify"]:
-    normalized = " ".join(text.casefold().strip().rstrip(".!?।").split())
+    normalized = " ".join(normalize(text).casefold().rstrip(".!?।").split())
     if normalized in _CONFIRM:
         return "approve"
     if normalized in _DECLINE:
@@ -58,7 +59,8 @@ def confirmation(text: str) -> Literal["approve", "decline", "modify"]:
     return "modify"
 
 
-def sniff(text: str) -> dict[str, Any]:
+def sniff(text: str, language_hint: Language | None = None) -> dict[str, Any]:
+    text = normalize(text)
     lower = text.casefold()
     prefix = r"(?:allergic to|allergy to|no|without|avoid|exclude)"
     term = "(?:" + "|".join(_ALLERGIES) + ")"
@@ -70,11 +72,7 @@ def sniff(text: str) -> dict[str, Any]:
     budget = re.search(
         r"(?:\bunder|\bbelow|\bupto|\bup to|₹|\brs\.?|\bse kam)\s*([0-9]{1,6})(?![0-9])", lower
     )
-    quantity = re.search(r"\b(?:for|make it)\s+(one|two|three|four|five|[0-9]{1,2})\b", lower)
-    counts = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
-    qty = counts.get(quantity[1]) if quantity else None
-    if quantity and quantity[1].isdigit():
-        qty = int(quantity[1])
+    qty = quantity_word(lower)
     unsupported = re.findall(r"\b(?:without|no|avoid)\s+(onions?|garlic|sugar|oil)\b", lower)
     diet = next(
         (
@@ -95,15 +93,9 @@ def sniff(text: str) -> dict[str, Any]:
         "budget": min(100000, int(budget[1])) if budget and int(budget[1]) > 0 else None,
         "quantity": qty if qty and qty <= 50 else None,
         "oversized": qty is not None and qty > 20,
-        "order": bool(
-            re.search(r"\b(order|get me|i want|give me|bhej do|mangwa do|kar do)\b", lower)
-        ),
+        "order": bool(has_order_verb(lower)),
         "approval": confirmation(text),
-        "language": "hi"
-        if re.search(r"[\u0900-\u097f]", text)
-        else "hinglish"
-        if re.search(r"\b(haan|nahi|chahiye|bhej|mangwa|mirch)\b", lower)
-        else "en",
+        "language": detect_language(text, language_hint),
     }
 
 

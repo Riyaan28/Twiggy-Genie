@@ -1026,6 +1026,8 @@ export interface components {
             text?: string | null;
             /** Decision */
             decision?: string | null;
+            /** Language Hint */
+            language_hint?: string | null;
         };
         /** UserView */
         UserView: {

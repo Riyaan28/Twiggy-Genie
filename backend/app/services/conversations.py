@@ -66,7 +66,12 @@ class ConversationService:
             )
 
     async def turn(
-        self, caller: CallerContext, conversation_id: UUID, text: str | None, decision: str | None
+        self,
+        caller: CallerContext,
+        conversation_id: UUID,
+        text: str | None,
+        decision: str | None,
+        language_hint: str | None = None,
     ) -> dict[str, Any]:
         conversation = await self.get(caller, conversation_id)
         if decision and not conversation.gate_pending:
@@ -78,6 +83,8 @@ class ConversationService:
             "text": text or "",
             "meta": {},
         }
+        if language_hint:
+            state["language_hint"] = language_hint
         if decision:
             state["text"] = decision
         result = await self.graph.ainvoke(
@@ -93,7 +100,10 @@ class ConversationService:
                     turn=result.get("turn", 0),
                     role="user",
                     content=text or decision or "",
-                    meta={},
+                    meta={
+                        "language": result.get("lang", "en"),
+                        "reply_style": result.get("reply_style", "en"),
+                    },
                 )
             )
             uow.session.add(

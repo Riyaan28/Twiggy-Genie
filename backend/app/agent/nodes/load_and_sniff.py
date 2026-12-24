@@ -11,7 +11,8 @@ from app.agent.state import GenieState
 
 async def load_and_sniff(state: GenieState, deps: Deps) -> dict[str, Any]:
     text = clean_text(state.get("text", ""))
-    observed = sniff(text)
+    language_hint = state.get("language_hint")
+    observed = sniff(text, language_hint)
     context = await deps.loader.load(deps.caller)
     return {
         **context,
@@ -21,6 +22,12 @@ async def load_and_sniff(state: GenieState, deps: Deps) -> dict[str, Any]:
         "sniffed": observed,
         "session_exclusions": set(observed["allergens"]),
         "lang": state.get("lang", "en") if observed["language"] == "en" else observed["language"],
+        "reply_style": "hi_deva"
+        if observed["language"] == "hi"
+        else "hi_latn"
+        if observed["language"] == "hinglish"
+        else "en",
+        "language_hint": language_hint,
         "error": None,
         "recovery_attempts": 0,
         "recovery": None,

@@ -26,6 +26,7 @@ Action = Literal[
     "unclear",
 ]
 Language = Literal["en", "hi", "hinglish"]
+ReplyStyle = Literal["en", "hi_latn", "hi_deva"]
 
 
 class Spice(Contract):
@@ -91,6 +92,8 @@ class GenieState(TypedDict, total=False):
     session_exclusions: Annotated[set[str], union]
     session_diet: str | None
     lang: Language
+    reply_style: ReplyStyle
+    language_hint: Language | None
     text: str
     sniffed: dict[str, Any]
     intent: dict[str, Any]

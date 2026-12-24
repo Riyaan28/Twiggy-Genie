@@ -23,6 +23,7 @@ class ConversationCreate(BaseModel):
 class TurnRequest(BaseModel):
     text: str | None = Field(default=None, max_length=2000)
     decision: str | None = Field(default=None, pattern="^(approve|decline)$")
+    language_hint: str | None = Field(default=None, pattern="^(en|hi|hinglish)$")
 
     @property
     def valid_input(self) -> bool:
@@ -66,7 +67,9 @@ async def turn(
 ) -> StreamingResponse:
     if not body.valid_input:
         raise AppError(ErrorCode.VALIDATION_ERROR)
-    result = await service(request).turn(caller, conversation_id, body.text, body.decision)
+    result = await service(request).turn(
+        caller, conversation_id, body.text, body.decision, body.language_hint
+    )
 
     async def stream() -> AsyncIterator[str]:
         yield 'event: progress\ndata: {"node":"graph","label":"Preparing your request"}\n\n'
