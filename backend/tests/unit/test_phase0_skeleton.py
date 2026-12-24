@@ -35,6 +35,12 @@ def test_healthz_no_db_and_headers(client: TestClient) -> None:
     assert "default-src 'self'" in response.headers.get("content-security-policy", "")
 
 
+def test_readyz_reports_degraded_without_database(client: TestClient) -> None:
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "degraded"}
+
+
 def test_request_id_echo_and_sanitization(client: TestClient) -> None:
     """Valid X-Request-ID is echoed; malformed values are replaced."""
     valid_id = "req_12345678-abcd"

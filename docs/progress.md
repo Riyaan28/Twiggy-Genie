@@ -119,6 +119,15 @@ Added host group cancellation and a token-based public `GET /api/g/{token}/event
 SSE stream. The stream reports group/order status, version, expiry and display
 names only, and terminates on cancellation, expiry or delivery.
 
+## Phase 11 — Deployment · 2026-12-24
+
+Added the Render blueprint (`render.yaml`), deployment runbook
+(`docs/deployment.md`), production environment coverage in `.env.example`, and
+`GET /readyz` for database readiness. `/healthz` remains database-free for the
+Render liveness probe. Production deployment and Neon cold-start measurement
+are still pending because they require the user's Render/Neon accounts and
+deployment secrets.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

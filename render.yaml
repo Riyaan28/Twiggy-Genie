@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: TOKEN_PEPPER
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: RENDER_EXTERNAL_HOSTNAME
+        sync: false
+      - key: ENABLE_DOCS
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: LLM_MODEL_GEMINI
+        sync: false
+      - key: LLM_MODEL_GROQ
+        sync: false
+      - key: LLM_MODEL_OPENROUTER
+        sync: false
+      - key: LLM_PROVIDER_ORDER
+        value: gemini,groq,openrouter
+      - key: SEED_ON_START
+        value: "true"
+      - key: ENABLE_TEST_HOOKS
+        value: "false"
+      - key: EVAL_TOKEN_ENABLED
+        value: "true"
+      - key: WEATHER_ENABLED
+        value: "true"
