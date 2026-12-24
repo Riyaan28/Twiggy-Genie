@@ -25,6 +25,9 @@ recovery. The graph contains no free-form tool loop.
   and assistant messages. Live provider bake-off results are recorded in
   DEV-22. The remaining interface work is frontend streaming integration and
   full interrupt resume coverage against a running checkpoint database.
+- Frontend `/genie` now creates a conversation, sends text or approval decisions,
+  parses SSE message and interrupt events, and renders approval controls. The
+  frontend build, lint, and two tests pass.
 
 ## Phase 5 — MCP server · 2026-12-23
 

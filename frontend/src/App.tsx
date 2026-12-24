@@ -76,6 +76,67 @@ function MenuPage({ token }: { token: string }) {
         <p>{d.allergens.join(", ") || "No declared allergens"}</p></article>)}</div></>}</section>;
 }
 
+function GeniePage({ token }: { token: string }) {
+  const [conversationId, setConversationId] = useState("");
+  const [text, setText] = useState("");
+  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function send(decision?: "approve" | "decline") {
+    if (!decision && !text.trim()) return;
+    setBusy(true);
+    try {
+      let id = conversationId;
+      if (!id) {
+        const created = await api<{id: string}>("/api/conversations", token, {
+          method: "POST", body: JSON.stringify({title: "Genie chat"}),
+        });
+        id = created.id;
+        setConversationId(id);
+      }
+      const response = await fetch(`/api/conversations/${id}/turns`, {
+        method: "POST",
+        headers: {"Authorization": `Bearer ${token}`, "Content-Type": "application/json"},
+        body: JSON.stringify(decision ? {decision} : {text}),
+      });
+      if (!response.ok) throw new Error(`Turn failed (${response.status})`);
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("Streaming is unavailable");
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, {stream: true});
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+        for (const event of events) {
+          const data = event.split("\ndata: ")[1];
+          if (!data) continue;
+          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}};
+          if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
+          if (payload.preview) {
+            const total = payload.preview.total ?? "";
+            setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
+          }
+        }
+      }
+      if (!decision) {
+        setMessages(current => [...current, {role: "You", content: text}]);
+        setText("");
+      }
+    } catch (error) {
+      setMessages(current => [...current, {role: "Error", content: String(error)}]);
+    } finally { setBusy(false); }
+  }
+  return <section><h2>Genie</h2><div className="chat">{messages.map((message, index) =>
+    <p key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}</div>
+    <form onSubmit={event => { event.preventDefault(); void send(); }}>
+      <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
+        placeholder="Ask Genie what to eat" disabled={busy} /><button disabled={busy}>Send</button>
+    </form><button onClick={() => void send("approve")} disabled={busy}>Approve</button>
+    <button onClick={() => void send("decline")} disabled={busy}>Decline</button></section>;
+}
+
 function Workspace() {
   const [token, setToken] = useState(() => { try { return sessionStorage.getItem("twiggy-token") ?? ""; } catch { return ""; } });
   const [email, setEmail] = useState("");
@@ -106,7 +167,7 @@ function Workspace() {
       <label>Password <input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
       <button>{signup ? "Sign up" : "Sign in"}</button><button type="button" onClick={() => setSignup(!signup)}>{signup ? "Sign in instead" : "Create account"}</button>
       {error && <p role="alert">{error}</p>}</form> :
-      <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} />
+      <Routes><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
   </main>;
 }
