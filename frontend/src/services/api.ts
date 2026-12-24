@@ -6,8 +6,8 @@ export async function api<T>(path: string, token: string, options: RequestInit =
   if (!response.ok) {
     let detail = "";
     try {
-      const body = await response.json() as { detail?: unknown };
-      detail = Array.isArray(body.detail) ? body.detail.map(item => typeof item === "object" && item && "msg" in item ? String(item.msg) : String(item)).join("; ") : body.detail ? String(body.detail) : "";
+      const body = await response.json() as { detail?: unknown; error?: { message?: string; code?: string } };
+      detail = body.error?.message || (body.error?.code ? `${body.error.code}` : "") || (Array.isArray(body.detail) ? body.detail.map(item => typeof item === "object" && item && "msg" in item ? String(item.msg) : String(item)).join("; ") : body.detail ? String(body.detail) : "");
     } catch { /* non-JSON response */ }
     throw new Error(detail || `Request failed (${response.status})`);
   }

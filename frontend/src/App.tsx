@@ -45,19 +45,17 @@ function Browse({ token }: { token: string }) {
       .catch(error => { if (!controller.signal.aborted) setWarning(String(error)); });
     return () => controller.abort();
   }, [city, cuisine, query, vegOnly, price, spice, token]);
-  return <section><h2>Browse restaurants</h2>
+  return <section className="page"><div className="page-heading"><div><p className="eyebrow">DISCOVER YOUR NEXT MEAL</p><h1>Find something delicious</h1><p className="muted">Personalised picks filtered for your preferences.</p></div><Link className="primary action-link" to="/genie">Ask Genie <span>↗</span></Link></div>
     <Suggestions token={token} />
-    <label>City <select value={city} onChange={e => setCity(e.target.value)}>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
-    <label>Cuisine <select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="">All</option>
+    <div className="filter-panel"><label>Location <select value={city} onChange={e => setCity(e.target.value)}>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
+    <label>Cuisine <select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="">All cuisines</option>
       {["South Indian","Chinese","Street Food","Healthy","North Indian","Seafood","Biryani","Desserts"].map(c => <option key={c}>{c}</option>)}</select></label>
-    <label>Dish <input value={query} onChange={e => setQuery(e.target.value)} maxLength={60} /></label>
-    <label><input type="checkbox" checked={vegOnly} onChange={e => setVegOnly(e.target.checked)} /> Vegetarian</label>
-    <label>Max price ₹ <input type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} /></label>
-    <label>Minimum spice <select value={spice} onChange={e => setSpice(e.target.value)}><option value="">Any</option>
-      {[0,1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+    <label>Search dishes <input placeholder="Try biryani, dosa..." value={query} onChange={e => setQuery(e.target.value)} maxLength={60} /></label>
+    <label>Budget up to ₹ <input type="number" min="1" placeholder="Any" value={price} onChange={e => setPrice(e.target.value)} /></label>
+    <label>Spice <select value={spice} onChange={e => setSpice(e.target.value)}><option value="">Any level</option>
+      {[0,1,2,3,4,5].map(n => <option key={n} value={n}>{n} / 5</option>)}</select></label><label className="check-label"><input type="checkbox" checked={vegOnly} onChange={e => setVegOnly(e.target.checked)} /> Vegetarian only</label></div>
     {warning && <p role="status">{warning}</p>}
-    <div className="cards">{results.map(r => <article key={r.id}><h3><Link to={"/restaurants/" + r.id}>{r.name}</Link></h3>
-      <p>{r.cuisine} · {r.rating} ★ · {r.travel_minutes} min travel</p><p>{r.description}</p></article>)}</div>
+    <div className="results-heading"><h2>{results.length} restaurants near you</h2><span className="muted">Open now · Sorted for you</span></div><div className="cards restaurant-grid">{results.map(r => <article className="restaurant-card" key={r.id}><div className="restaurant-art">{r.cuisine?.slice(0, 1) || "T"}</div><div className="restaurant-card-body"><div className="card-meta"><span>{r.cuisine}</span><span className="rating">★ {r.rating}</span></div><h3><Link to={"/restaurants/" + r.id}>{r.name}</Link></h3><p>{r.description}</p><div className="card-footer"><span>{r.travel_minutes} min away</span><Link to={"/restaurants/" + r.id}>View menu →</Link></div></div></article>)}</div>
   </section>;
 }
 
@@ -112,7 +110,11 @@ function GeniePage({ token }: { token: string }) {
           ...(languageHint !== "auto" ? {language_hint: languageHint} : {}),
         }),
       });
-      if (!response.ok) throw new Error(`Turn failed (${response.status})`);
+      if (!response.ok) {
+        let message = `Genie couldn't respond (${response.status})`;
+        try { const body = await response.json() as {error?: {message?: string}}; message = body.error?.message || message; } catch { /* stream error */ }
+        throw new Error(message);
+      }
       const reader = response.body?.getReader();
       if (!reader) throw new Error("Streaming is unavailable");
       const decoder = new TextDecoder();
@@ -124,7 +126,7 @@ function GeniePage({ token }: { token: string }) {
         const events = buffer.split("\n\n");
         buffer = events.pop() ?? "";
         for (const event of events) {
-          const data = event.split("\ndata: ")[1];
+          const data = event.split("data: ")[1];
           if (!data) continue;
           const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}};
           if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
@@ -144,7 +146,7 @@ function GeniePage({ token }: { token: string }) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
     } finally { setBusy(false); }
   }
-  return <section className="genie"><div className="genie-heading"><div><p className="eyebrow">PERSONAL FOOD ASSISTANT</p><h2>Genie</h2></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <p className="empty-chat">Ask for a dish, a cuisine, or something under a budget.</p>}{messages.map((message, index) =>
+  return <section className="genie page"><div className="genie-heading"><div><p className="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p><h1>What are we eating?</h1><p className="muted">Tell me what you are craving and I will find the right fit.</p></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <div className="empty-chat"><span className="genie-orb">✦</span><strong>Hi, I’m Genie</strong><span>Try “Find me a light dinner under ₹500”</span></div>}{messages.map((message, index) =>
     <p key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}</div>
     {notice && <p className="approval-note" role="status">{notice}</p>}
     <label>Reply language <select value={languageHint} onChange={event => setLanguageHint(event.target.value as typeof languageHint)}>
