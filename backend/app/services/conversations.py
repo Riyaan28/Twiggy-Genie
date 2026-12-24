@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID, uuid4
 
+from langgraph.types import Command
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -72,27 +73,30 @@ class ConversationService:
         text: str | None,
         decision: str | None,
         language_hint: str | None = None,
+        input_mode: str | None = None,
     ) -> dict[str, Any]:
         conversation = await self.get(caller, conversation_id)
         if decision and not conversation.gate_pending:
             raise AppError(ErrorCode.NO_PENDING_PREVIEW)
         deps = self.deps_factory(caller)
-        state: dict[str, Any] = {
-            "conversation_id": str(conversation_id),
-            "user_id": caller.user_id,
-            "text": text or "",
-            "meta": {},
-        }
-        if language_hint:
-            state["language_hint"] = language_hint
         if decision:
-            state["text"] = decision
+            graph_input: Any = Command(resume={"decision": decision})
+        else:
+            graph_input = {
+                "conversation_id": str(conversation_id),
+                "user_id": caller.user_id,
+                "text": text or "",
+                "meta": {},
+            }
+            if language_hint:
+                graph_input["language_hint"] = language_hint
         result = await self.graph.ainvoke(
-            state,
+            graph_input,
             config={"configurable": {"thread_id": str(conversation_id)}},
             context=deps,
         )
         message = result.get("assistant_message", "")
+        interrupted = bool(result.get("__interrupt__"))
         async with UnitOfWork(self.factory) as uow:
             uow.session.add(
                 Message(
@@ -106,19 +110,18 @@ class ConversationService:
                     },
                 )
             )
-            uow.session.add(
-                Message(
-                    conversation_id=conversation_id,
-                    turn=result.get("turn", 0),
-                    role="assistant",
-                    content=message,
-                    meta={"cards": result.get("cards", [])},
+            if message:
+                uow.session.add(
+                    Message(
+                        conversation_id=conversation_id,
+                        turn=result.get("turn", 0),
+                        role="assistant",
+                        content=message,
+                        meta={"cards": result.get("cards", [])},
+                    )
                 )
-            )
             row = await uow.session.get(Conversation, conversation_id)
             if row:
                 row.last_turn = result.get("turn", row.last_turn)
-                row.gate_pending = (
-                    bool(result.get("gate", {}).get("pending")) if result.get("gate") else False
-                )
+                row.gate_pending = interrupted or bool(result.get("gate", {}).get("pending"))
         return dict(result)

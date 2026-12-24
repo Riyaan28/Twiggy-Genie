@@ -74,13 +74,20 @@ function MenuPage({ token }: { token: string }) {
       .then(setMenu).catch(e => { if (!controller.signal.aborted) setError(String(e)); });
     return () => controller.abort();
   }, [id, token, query, eligibleOnly]);
+  const groupedDishes = menu ? Array.from(menu.dishes.reduce((groups, dish) => {
+    const key = dish.name.trim().toLowerCase();
+    const current = groups.get(key) ?? [];
+    current.push(dish);
+    groups.set(key, current);
+    return groups;
+  }, new Map<string, typeof menu.dishes>()).values()) : [];
   return <section><Link to="/restaurants">Back to restaurants</Link>{error && <p role="alert">{error}</p>}
     <label>Find dish <input value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
     <label><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Eligible only</label>
-    {menu && <><h2>{menu.restaurant.name}</h2><div className="cards">{menu.dishes.map(d =>
+    {menu && <><h2>{menu.restaurant.name}</h2><div className="cards">{groupedDishes.map(group => { const d = group[0]; return (
       <article key={d.id}><h3>{d.name}</h3><p>₹{d.price} · {d.eta_minutes} min · Spice {d.spice_level}/5</p>
         <p>{d.eligible ? "Suits your profile" : d.blocked_by.map(b => b.code + (b.allergen ? ": " + b.allergen : "")).join(", ")}</p>
-        <p>{d.allergens.join(", ") || "No declared allergens"}</p></article>)}</div></>}</section>;
+        <p>{d.allergens.join(", ") || "No declared allergens"}{group.length > 1 && <small className="variant-note"> · {group.length} menu variants grouped</small>}</p></article>); })}</div></>}</section>;
 }
 
 function GeniePage({ token }: { token: string }) {
@@ -90,7 +97,26 @@ function GeniePage({ token }: { token: string }) {
   const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gatePending, setGatePending] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [inputMode, setInputMode] = useState<"text" | "voice">("text");
+  useEffect(() => { setVoiceSupported("SpeechRecognition" in window || "webkitSpeechRecognition" in window); }, []);
+  function listen() {
+    const SpeechRecognition = (window as Window & { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition
+      || (window as Window & { webkitSpeechRecognition?: new () => SpeechRecognition }).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const recognition = new SpeechRecognition();
+    recognition.lang = languageHint === "hi" ? "hi-IN" : "en-IN";
+    recognition.interimResults = false;
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognition.onresult = event => { setText(event.results[0][0].transcript); setInputMode("voice"); };
+    recognition.start();
+  }
   async function send(decision?: "approve" | "decline") {
+    if (decision) setGatePending(false);
     if (!decision && !text.trim()) return;
     setBusy(true);
     try {
@@ -108,6 +134,7 @@ function GeniePage({ token }: { token: string }) {
         body: JSON.stringify(decision ? {decision} : {
           text,
           ...(languageHint !== "auto" ? {language_hint: languageHint} : {}),
+          input_mode: inputMode,
         }),
       });
       if (!response.ok) {
@@ -134,13 +161,14 @@ function GeniePage({ token }: { token: string }) {
             const total = payload.preview.total ?? "";
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
-          if (event.startsWith("event: interrupt")) setNotice("Review the preview, then approve or decline.");
+          if (event.startsWith("event: interrupt")) { setGatePending(true); setNotice("Review the preview, then approve or decline."); }
           if (event.startsWith("event: tool_call")) setMessages(current => [...current, {role: "Tool", content: "Checking your request…"}]);
         }
       }
       if (!decision) {
         setMessages(current => [...current, {role: "You", content: text}]);
         setText("");
+        setInputMode("text");
       }
     } catch (error) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
@@ -154,9 +182,8 @@ function GeniePage({ token }: { token: string }) {
     </select></label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
-        placeholder="Ask Genie what to eat" disabled={busy} /><button disabled={busy}>Send</button>
-    </form><button onClick={() => void send("approve")} disabled={busy}>Approve</button>
-    <button onClick={() => void send("decline")} disabled={busy}>Decline</button></section>;
+        placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy || listening} aria-label="Speak your request">{listening ? "●" : "🎙"}</button>}<button disabled={busy || !text.trim()}>Send</button>
+    </form><div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span><button onClick={() => void send("approve")} disabled={busy}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
 }
 
 function CartPage({ token }: { token: string }) {

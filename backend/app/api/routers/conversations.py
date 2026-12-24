@@ -24,6 +24,7 @@ class TurnRequest(BaseModel):
     text: str | None = Field(default=None, max_length=2000)
     decision: str | None = Field(default=None, pattern="^(approve|decline)$")
     language_hint: str | None = Field(default=None, pattern="^(en|hi|hinglish)$")
+    input_mode: str | None = Field(default=None, pattern="^(text|voice)$")
 
     @property
     def valid_input(self) -> bool:
@@ -68,7 +69,7 @@ async def turn(
     if not body.valid_input:
         raise AppError(ErrorCode.VALIDATION_ERROR)
     result = await service(request).turn(
-        caller, conversation_id, body.text, body.decision, body.language_hint
+        caller, conversation_id, body.text, body.decision, body.language_hint, body.input_mode
     )
 
     async def stream() -> AsyncIterator[str]:
@@ -81,7 +82,12 @@ async def turn(
             }
             yield f"event: tool_call\ndata: {json.dumps(payload)}\n\n"
         message = json.dumps({"text": result.get("assistant_message", "")})
-        yield f"event: token\ndata: {message}\n\n"
+        if result.get("assistant_message"):
+            yield f"event: token\ndata: {message}\n\n"
+        if result.get("__interrupt__"):
+            interrupt_value = result["__interrupt__"][0].value
+            interrupt = json.dumps(interrupt_value)
+            yield f"event: interrupt\ndata: {interrupt}\n\n"
         if result.get("gate"):
             interrupt = json.dumps({"kind": "approval", "preview": result.get("preview_card")})
             yield f"event: interrupt\ndata: {interrupt}\n\n"
