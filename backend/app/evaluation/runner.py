@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from app.core.clock import SystemClock
@@ -29,14 +29,14 @@ class EvaluationRunner:
 
     def select(self, selector: str) -> list[dict[str, Any]]:
         if selector == "all40":
-            return self.intents
+            return cast(list[dict[str, Any]], self.intents)
         if selector == "core25":
-            return self.intents[:25]
+            return cast(list[dict[str, Any]], self.intents[:25])
         ids = {int(value) for value in selector.split(",") if value.strip().isdigit()}
         selected = [intent for intent in self.intents if intent["id"] in ids]
         if len(selected) != len(ids):
             raise ValueError("unknown intent id in --intents")
-        return selected
+        return cast(list[dict[str, Any]], selected)
 
     def run(
         self,
