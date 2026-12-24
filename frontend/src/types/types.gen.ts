@@ -488,6 +488,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/g/{token}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join */
+        post: operations["join_api_g__token__join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/g/{token}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Item */
+        post: operations["add_item_api_g__token__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_api_groups__group_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -687,6 +755,127 @@ export interface components {
         EvalResponse: {
             /** Token */
             token: string;
+        };
+        /** GroupCreate */
+        GroupCreate: {
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Budget Cap Total */
+            budget_cap_total?: number | null;
+            /** Per Person Cap */
+            per_person_cap?: number | null;
+            /**
+             * Ttl Minutes
+             * @default 120
+             */
+            ttl_minutes: number;
+            /**
+             * Max Participants
+             * @default 10
+             */
+            max_participants: number;
+        };
+        /** GroupCreateView */
+        GroupCreateView: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Join Url */
+            join_url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Participant Secret */
+            participant_secret: string;
+        };
+        /** GroupItemChange */
+        GroupItemChange: {
+            /** Dish Id */
+            dish_id: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Mode
+             * @default add
+             */
+            mode: string;
+        };
+        /** GroupJoin */
+        GroupJoin: {
+            /** Display Name */
+            display_name: string;
+            /** Diet */
+            diet?: ("veg" | "nonveg" | "jain" | "eggetarian") | null;
+            /** Allergens */
+            allergens?: string[];
+        };
+        /** GroupJoinView */
+        GroupJoinView: {
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Participant Secret */
+            participant_secret: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** GroupParticipantView */
+        GroupParticipantView: {
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Is Host */
+            is_host: boolean;
+            /** Items */
+            items: components["schemas"]["OrderLine"][];
+            /** Subtotal */
+            subtotal: number;
+            /** Checked */
+            checked: boolean;
+        };
+        /** GroupView */
+        GroupView: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Participants */
+            participants: components["schemas"]["GroupParticipantView"][];
+            /** Total */
+            total: number;
+            /** Budget Cap Total */
+            budget_cap_total: number | null;
+            /** Per Person Cap */
+            per_person_cap: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2042,6 +2231,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupCreateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_api_g__token__join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupJoin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupJoinView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_item_api_g__token__items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Participant-Secret"?: string | null;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupItemChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_groups__group_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"];
                 };
             };
             /** @description Validation Error */
