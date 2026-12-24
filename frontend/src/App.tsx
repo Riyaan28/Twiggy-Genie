@@ -65,6 +65,8 @@ function MenuPage({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [eligibleOnly, setEligibleOnly] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
+  const [addingDish, setAddingDish] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
@@ -74,6 +76,18 @@ function MenuPage({ token }: { token: string }) {
       .then(setMenu).catch(e => { if (!controller.signal.aborted) setError(String(e)); });
     return () => controller.abort();
   }, [id, token, query, eligibleOnly]);
+  async function addToCart(dishId: string) {
+    setAddingDish(dishId);
+    setCartMessage("");
+    try {
+      await api("/api/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity: 1, mode: "add" }) });
+      setCartMessage("Added to your cart.");
+    } catch (cause) {
+      setCartMessage(String(cause));
+    } finally {
+      setAddingDish("");
+    }
+  }
   const groupedDishes = menu ? Array.from(menu.dishes.reduce((groups, dish) => {
     const key = dish.name.trim().toLowerCase();
     const current = groups.get(key) ?? [];
@@ -84,10 +98,10 @@ function MenuPage({ token }: { token: string }) {
   return <section><Link to="/restaurants">Back to restaurants</Link>{error && <p role="alert">{error}</p>}
     <label>Find dish <input value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
     <label><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Eligible only</label>
-    {menu && <><h2>{menu.restaurant.name}</h2><div className="cards">{groupedDishes.map(group => { const d = group[0]; return (
+    {menu && <><h2>{menu.restaurant.name}</h2>{cartMessage && <p className="cart-feedback" role="status">{cartMessage}</p>}<div className="cards">{groupedDishes.map(group => { const d = group[0]; return (
       <article key={d.id}><h3>{d.name}</h3><p>₹{d.price} · {d.eta_minutes} min · Spice {d.spice_level}/5</p>
         <p>{d.eligible ? "Suits your profile" : d.blocked_by.map(b => b.code + (b.allergen ? ": " + b.allergen : "")).join(", ")}</p>
-        <p>{d.allergens.join(", ") || "No declared allergens"}{group.length > 1 && <small className="variant-note"> · {group.length} menu variants grouped</small>}</p></article>); })}</div></>}</section>;
+        <p>{d.allergens.join(", ") || "No declared allergens"}{group.length > 1 && <small className="variant-note"> · {group.length} menu variants grouped</small>}</p><button className="primary dish-add" disabled={!d.eligible || addingDish === d.id} onClick={() => void addToCart(d.id)}>{addingDish === d.id ? "Adding…" : d.eligible ? "Add to cart" : "Not eligible"}</button></article>); })}</div></>}</section>;
 }
 
 function GeniePage({ token }: { token: string }) {
