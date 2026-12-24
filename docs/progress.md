@@ -113,7 +113,7 @@ checks group and per-person caps, and issues a single-use SC-1 confirmation.
 Any edit after lock supersedes the confirmation and reopens the group. Order
 placement consumes the matching host-owned confirmation atomically, rechecks
 eligibility and high-value acknowledgement, and creates an order with the group
-and participant line references. Group cancel and public tracking SSE remain.
+and participant line references.
 
 Added host group cancellation and a token-based public `GET /api/g/{token}/events`
 SSE stream. The stream reports group/order status, version, expiry and display
