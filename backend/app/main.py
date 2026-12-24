@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -15,15 +16,20 @@ from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
 from app.agent.checkpointer import open_checkpointer
+from app.agent.deps import Deps
+from app.agent.graph import build_graph
+from app.agent.llm.router import LlmRouter
 from app.api.routers.auth import router as auth_router
 from app.api.routers.catalogue import router as catalogue_router
 from app.api.routers.commerce import router as commerce_router
+from app.api.routers.conversations import router as conversations_router
 from app.api.routers.eval import router as eval_router
 from app.api.routers.health import router as health_router
 from app.api.routers.me import router as me_router
 from app.api.routers.public import router as public_router
 from app.api.routers.testhooks import CommerceClock
 from app.api.routers.testhooks import router as testhooks_router
+from app.core.clock import SystemClock
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.ratelimit import RateLimiter
@@ -42,7 +48,10 @@ from app.services.auth import AuthService
 from app.services.cart import CartService
 from app.services.catalogue import CatalogService
 from app.services.confirmation import ConfirmationService
+from app.services.context_loader import ContextLoader
+from app.services.conversations import ConversationService
 from app.services.orders import OrderService
+from app.services.profile import ProfileService
 from app.services.token_service import TokenService
 from app.services.tool_audit import ToolAuditService
 
@@ -90,6 +99,21 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                 await stack.enter_async_context(sdk.router.lifespan_context(sdk))
                 application.state.tool_gateway = await stack.enter_async_context(
                     open_gateway(build_genie_server(registry), registry)
+                )
+                graph = build_graph().compile(checkpointer=application.state.checkpointer)
+                llm_client = httpx.AsyncClient()
+                await stack.enter_async_context(llm_client)
+                application.state.conversation_service = ConversationService(
+                    factory,
+                    graph,
+                    application.state.checkpointer,
+                    lambda caller: Deps(
+                        caller,
+                        ContextLoader(ProfileService(factory), CartService(factory, cfg), factory),
+                        application.state.tool_gateway,
+                        LlmRouter(cfg, llm_client),
+                        SystemClock(),
+                    ),
                 )
                 yield
         finally:
@@ -142,6 +166,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(public_router)
     application.include_router(catalogue_router)
     application.include_router(commerce_router)
+    application.include_router(conversations_router)
     if cfg.enable_test_hooks and not cfg.is_production:
         application.include_router(testhooks_router)
 

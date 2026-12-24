@@ -19,8 +19,12 @@ recovery. The graph contains no free-form tool loop.
   model IDs are configured. DEV-21 records this explicitly. Provider selection
   and timeout fallback are implemented through `LlmRouter`.
 - Pending — conversation REST/SSE endpoints, database message persistence,
-  checkpoint runner wiring, and a live provider subset remain for the next
-  interface phase.
+- Conversation endpoints are now wired at `POST /api/conversations`, history
+  routes, and `POST /api/conversations/{id}/turns` with ownership checks,
+  checkpoint thread IDs, SSE message and interrupt events, and persisted user
+  and assistant messages. Live provider bake-off results are recorded in
+  DEV-22. The remaining interface work is frontend streaming integration and
+  full interrupt resume coverage against a running checkpoint database.
 
 ## Phase 5 — MCP server · 2026-12-23
 
