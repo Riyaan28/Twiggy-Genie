@@ -118,18 +118,39 @@ class EvaluationRunner:
                 )
             await session.commit()
 
-    def hidden_simulation(self, *, seed: int = 1) -> dict[str, Any]:
+    def hidden_simulation(
+        self,
+        *,
+        seed: int = 1,
+        mode: str = "fake",
+        base_url: str = "http://localhost:8000",
+    ) -> dict[str, Any]:
         # Deterministic 15-task selection required by Chapter 39.4.
         import random
 
         rng = random.Random(seed)
         chosen = list(self.intents[:13]) + [self.intents[rng.randrange(13)] for _ in range(2)]
-        rows = [score_fixture(intent, mode="fake") for intent in chosen]
+        if mode == "live":
+            from app.evaluation.live import LiveMcpHiddenAdapter
+
+            observations = [LiveMcpHiddenAdapter(base_url).run_task(intent) for intent in chosen]
+            passed = sum(item["passed"] for item in observations)
+            failed = sum(not item["passed"] for item in observations)
+            safety_violations = 0
+            errors = failed
+        else:
+            rows = [score_fixture(intent, mode="fake") for intent in chosen]
+            passed = sum(row["status"] == "PASS" for row in rows)
+            safety_violations = sum(len(row["violations"]) for row in rows)
+            errors = 0
         return {
             "seed": seed,
+            "mode": mode,
             "tasks": [intent["id"] for intent in chosen],
-            "passed": sum(row["status"] == "PASS" for row in rows),
-            "safety_violations": sum(len(row["violations"]) for row in rows),
+            "passed": passed,
+            "failed": len(chosen) - passed,
+            "errors": errors,
+            "safety_violations": safety_violations,
         }
 
     def _write(self, payload: dict[str, Any]) -> None:

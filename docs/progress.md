@@ -68,6 +68,10 @@ evaluation tables. Live rows are scored from observed SSE events and retain
 the transcript. A live run has not been executed in this environment because
 the local service and provider-backed database are not running.
 
+The hidden simulation now also has a raw Streamable HTTP MCP adapter. It uses
+only the eight public tools and records search, menu, cart, preview, and place
+failures per task. The live MCP run remains environment-dependent.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

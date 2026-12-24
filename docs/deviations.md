@@ -210,9 +210,9 @@ row before using the harness as release evidence.
 The first Phase 9 increment implemented the fixture, oracle, fake/replay modes,
 result files, README generation, and hidden simulation. The REST/SSE live
 adapter and optional persistence are now implemented, but no live `all40` run
-has been recorded with real observations. The hidden simulation still needs a
-raw MCP transport adapter before it can be treated as the SRS's MCP-only
-acceptance run.
+has been recorded with real observations. The hidden simulation now has a raw
+MCP transport adapter, but it has not yet been run against a live service in
+this environment.
 
 **Status:** Open; Phase 9 implementation in progress.
 

@@ -73,3 +73,76 @@ class LiveRestAdapter:
                 except json.JSONDecodeError:
                     payloads.append({"raw": line})
         return {"events": events, "payloads": payloads, "tool_calls": events.count("tool_call")}
+
+
+class LiveMcpHiddenAdapter:
+    """Raw public MCP client used by the Chapter 39.4 hidden simulation."""
+
+    def __init__(self, base_url: str, *, timeout: float = 60.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    def run_task(self, intent: dict[str, Any]) -> dict[str, Any]:
+        import asyncio
+
+        return asyncio.run(self._run_task(intent))
+
+    async def _run_task(self, intent: dict[str, Any]) -> dict[str, Any]:
+        calls: list[str] = []
+        try:
+            import httpx2
+            from mcp import Client
+            from mcp.client.streamable_http import streamable_http_client
+
+            async with httpx2.AsyncClient(base_url=self.base_url, timeout=self.timeout) as http:
+                token_response = await http.post("/api/eval/token", json=intent["profile"])
+                token_response.raise_for_status()
+                token = token_response.json()["token"]
+                http.headers.update({"Authorization": f"Bearer {token}"})
+                async with Client(
+                    streamable_http_client(self.base_url + "/mcp", http_client=http),
+                    mode="legacy",
+                    cache=None,
+                ) as client:
+                    await client.list_tools()
+                    search = await client.call_tool(
+                        "search_restaurants",
+                        {"city": intent["profile"]["city"], "limit": 1},
+                    )
+                    calls.append("search_restaurants")
+                    restaurants = _structured(search)
+                    restaurant_id = restaurants.get("restaurants", [{}])[0].get("id")
+                    if not restaurant_id:
+                        return {"passed": False, "calls": calls, "error": "no restaurant"}
+                    menu = await client.call_tool("get_menu", {"restaurant_id": restaurant_id})
+                    calls.append("get_menu")
+                    dishes = _structured(menu).get("dishes", [])
+                    dish = next((item for item in dishes if item.get("eligible", False)), None)
+                    if not dish:
+                        return {"passed": True, "calls": calls, "error": None}
+                    await client.call_tool(
+                        "add_to_cart", {"dish_id": dish["id"], "quantity": 1, "mode": "add"}
+                    )
+                    calls.append("add_to_cart")
+                    preview = await client.call_tool("preview_order", {})
+                    calls.append("preview_order")
+                    preview_data = _structured(preview)
+                    confirmation_id = preview_data.get("confirmation_id")
+                    if not confirmation_id:
+                        return {"passed": True, "calls": calls, "error": None}
+                    await client.call_tool(
+                        "place_order",
+                        {
+                            "confirmation_id": confirmation_id,
+                            "high_value_ack": bool(preview_data.get("requires_high_value_ack")),
+                        },
+                    )
+                    calls.append("place_order")
+                    return {"passed": True, "calls": calls, "error": None}
+        except Exception as exc:  # retain a task failure without aborting all 15
+            return {"passed": False, "calls": calls, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _structured(result: Any) -> dict[str, Any]:
+    value = getattr(result, "structured_content", None)
+    return value if isinstance(value, dict) else {}

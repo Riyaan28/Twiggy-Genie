@@ -20,7 +20,15 @@ def main() -> None:
     args = parser.parse_args()
     runner = EvaluationRunner()
     if args.hidden:
-        print(json.dumps(runner.hidden_simulation(seed=args.seed), indent=2, sort_keys=True))
+        print(
+            json.dumps(
+                runner.hidden_simulation(
+                    seed=args.seed, mode=args.mode, base_url=args.base_url
+                ),
+                indent=2,
+                sort_keys=True,
+            )
+        )
         return
     result = runner.run(
         selector=args.intents,
