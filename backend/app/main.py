@@ -29,6 +29,7 @@ from app.api.routers.me import router as me_router
 from app.api.routers.public import router as public_router
 from app.api.routers.testhooks import CommerceClock
 from app.api.routers.testhooks import router as testhooks_router
+from app.api.routers.suggestions import router as suggestions_router
 from app.core.clock import SystemClock
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
@@ -168,6 +169,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(catalogue_router)
     application.include_router(commerce_router)
     application.include_router(conversations_router)
+    application.include_router(suggestions_router)
     if cfg.enable_test_hooks and not cfg.is_production:
         application.include_router(testhooks_router)
 

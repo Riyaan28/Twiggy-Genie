@@ -79,6 +79,16 @@ until a configured service produces a real live `core25` and `all40` result;
 the fake/replay and MCP adapter paths are verified without inventing live
 metrics.
 
+## Phase 10 — Bonus features · 2026-12-24
+
+Phase 10 has started with the roadmap's B4 work. Added pure time-bucket and
+weather-class scoring, eligible-only suggestion ranking, Open-Meteo access with
+30-minute database caching and silent fallback, and authenticated
+`GET /api/suggestions`. The scorer never permits a dish; it only ranks results
+that already passed the shared eligibility policy. TC-CTX-001, TC-CTX-002 and
+TC-CTX-005 unit coverage is in place. B2 Hinglish, B3 groups and B1 browser
+voice remain for the next increments of this phase.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,
