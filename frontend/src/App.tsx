@@ -80,6 +80,7 @@ function GeniePage({ token }: { token: string }) {
   const [conversationId, setConversationId] = useState("");
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function send(decision?: "approve" | "decline") {
     if (!decision && !text.trim()) return;
@@ -118,6 +119,7 @@ function GeniePage({ token }: { token: string }) {
             const total = payload.preview.total ?? "";
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
+          if (event.startsWith("event: interrupt")) setNotice("Review the preview, then approve or decline.");
         }
       }
       if (!decision) {
@@ -128,8 +130,9 @@ function GeniePage({ token }: { token: string }) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
     } finally { setBusy(false); }
   }
-  return <section><h2>Genie</h2><div className="chat">{messages.map((message, index) =>
+  return <section className="genie"><div className="genie-heading"><div><p className="eyebrow">PERSONAL FOOD ASSISTANT</p><h2>Genie</h2></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <p className="empty-chat">Ask for a dish, a cuisine, or something under a budget.</p>}{messages.map((message, index) =>
     <p key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}</div>
+    {notice && <p className="approval-note" role="status">{notice}</p>}
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
         placeholder="Ask Genie what to eat" disabled={busy} /><button disabled={busy}>Send</button>

@@ -27,3 +27,13 @@ button { cursor: pointer; background: #fff7ed; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 article { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem; }
 a { color: #9a3412; }
+.genie { max-width: 760px; margin: 0 auto; }
+.genie-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 1rem; }
+.eyebrow { color: #c2410c; font-size: .72rem; font-weight: 800; letter-spacing: .14em; margin: 0; }
+.status-dot { color: #166534; font-size: .82rem; }
+.status-dot::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .35rem; border-radius: 50%; background: #22c55e; }
+.chat { min-height: 360px; padding: 1.25rem; background: #fffaf5; border: 1px solid #fed7aa; border-radius: 14px; }
+.chat p { max-width: 75%; padding: .65rem .8rem; border-radius: 10px; background: white; }
+.chat p:nth-child(even) { margin-left: auto; background: #ffedd5; }
+.empty-chat { color: #64748b; text-align: center; margin: 8rem auto; }
+.approval-note { padding: .75rem 1rem; color: #9a3412; background: #fff7ed; border-radius: 8px; }
