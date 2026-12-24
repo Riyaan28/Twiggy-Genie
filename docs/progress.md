@@ -245,3 +245,5 @@ The earlier Phase 0 entry below is retained as historical context. Its open item
   renders streamed message and interrupt events, preserves approval controls,
   and shows a structured preview summary without exposing confirmation IDs.
   Three frontend tests, build, TypeScript, and ESLint pass.
+
+The local isolated PostgreSQL Docker stack was unavailable during this run because Docker Desktop's Linux engine was stopped. Unit security and agent checks ran successfully. Database-backed integration and MCP isolation suites remain queued for the next CI run, where PostgreSQL is provisioned by the workflow.
