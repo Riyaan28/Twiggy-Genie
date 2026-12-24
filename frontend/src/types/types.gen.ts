@@ -1009,13 +1009,6 @@ export interface components {
             /** Note */
             note?: string | null;
         };
-        /** TurnRequest */
-        TurnRequest: {
-            /** Text */
-            text?: string | null;
-            /** Decision */
-            decision?: string | null;
-        };
         /** SuggestionResponse */
         SuggestionResponse: {
             /** Items */
@@ -1026,6 +1019,13 @@ export interface components {
             context: {
                 [key: string]: unknown;
             };
+        };
+        /** TurnRequest */
+        TurnRequest: {
+            /** Text */
+            text?: string | null;
+            /** Decision */
+            decision?: string | null;
         };
         /** UserView */
         UserView: {
