@@ -24,6 +24,7 @@ from app.api.routers.catalogue import router as catalogue_router
 from app.api.routers.commerce import router as commerce_router
 from app.api.routers.conversations import router as conversations_router
 from app.api.routers.eval import router as eval_router
+from app.api.routers.groups import router as groups_router
 from app.api.routers.health import router as health_router
 from app.api.routers.me import router as me_router
 from app.api.routers.public import router as public_router
@@ -170,6 +171,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
     application.include_router(commerce_router)
     application.include_router(conversations_router)
     application.include_router(suggestions_router)
+    application.include_router(groups_router)
     if cfg.enable_test_hooks and not cfg.is_production:
         application.include_router(testhooks_router)
 
