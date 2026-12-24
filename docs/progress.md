@@ -2,6 +2,13 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 8 — Guardrails and security sweep · 2026-12-24
+
+Started the SRS Chapter 24 and Phase 8 sweep. Added secret-scrubber checks,
+safe-error and security-header checks, and rate-limit expiry tests. The CI
+failure from Phase 7 was fixed before this phase began. Ruff, mypy, and the
+security tests pass locally.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

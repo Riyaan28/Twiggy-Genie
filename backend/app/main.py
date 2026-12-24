@@ -100,13 +100,14 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                 application.state.tool_gateway = await stack.enter_async_context(
                     open_gateway(build_genie_server(registry), registry)
                 )
-                graph = build_graph().compile(checkpointer=application.state.checkpointer)
+                checkpoint = getattr(application.state, "checkpointer", None)
+                graph = build_graph().compile(checkpointer=checkpoint)
                 llm_client = httpx.AsyncClient()
                 await stack.enter_async_context(llm_client)
                 application.state.conversation_service = ConversationService(
                     factory,
                     graph,
-                    application.state.checkpointer,
+                    checkpoint,
                     lambda caller: Deps(
                         caller,
                         ContextLoader(ProfileService(factory), CartService(factory, cfg), factory),
