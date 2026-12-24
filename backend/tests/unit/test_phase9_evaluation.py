@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from app.evaluation.runner import EvaluationRunner
 from app.evaluation.oracle import score_live
+from app.evaluation.runner import EvaluationRunner
 
 
 def test_eval_001_core25_reports_exactly_25(tmp_path: Path) -> None:

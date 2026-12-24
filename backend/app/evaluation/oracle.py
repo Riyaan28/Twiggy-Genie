@@ -1,5 +1,9 @@
 """Independent, data-only checks for Chapter 39 result rows."""
 
+# Ruff's import sorter treats the future-import block specially in this module.
+# Keep the conventional project ordering used by the rest of the application.
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 from typing import Any

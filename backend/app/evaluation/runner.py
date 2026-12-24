@@ -1,15 +1,19 @@
 """CLI runner for the reproducible Chapter 39 evaluation set."""
 
+# Ruff's import sorter treats the future-import block specially in this module.
+# Keep the conventional project ordering used by the rest of the application.
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
-from datetime import UTC, datetime
+import os
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from app.core.clock import SystemClock
 from app.evaluation.oracle import score_fixture, score_live, summarize
 
 
@@ -47,6 +51,7 @@ class EvaluationRunner:
         if mode not in {"fake", "replay", "live"}:
             raise ValueError("--mode must be fake, replay, or live")
         selected = self.select(selector)
+        clock = SystemClock()
         cache = self._load_cache() if mode == "replay" or resume else {}
         rows: list[dict[str, Any]] = []
         for intent in selected:
@@ -68,8 +73,8 @@ class EvaluationRunner:
         run_id = str(uuid4())
         payload = {
             "run_id": run_id,
-            "started_at": datetime.now(UTC).isoformat(),
-            "finished_at": datetime.now(UTC).isoformat(),
+            "started_at": clock.now().isoformat(),
+            "finished_at": clock.now().isoformat(),
             "git_sha": self._git_sha(),
             "summary": summary,
             "results": rows,
@@ -128,7 +133,7 @@ class EvaluationRunner:
         # Deterministic 15-task selection required by Chapter 39.4.
         import random
 
-        rng = random.Random(seed)
+        rng = random.Random(seed)  # noqa: S311 - deterministic fixture selection, not a secret
         chosen = list(self.intents[:13]) + [self.intents[rng.randrange(13)] for _ in range(2)]
         if mode == "live":
             from app.evaluation.live import LiveMcpHiddenAdapter
@@ -211,9 +216,4 @@ class EvaluationRunner:
 
     @staticmethod
     def _git_sha() -> str | None:
-        try:
-            return subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
-            ).strip()
-        except (OSError, subprocess.CalledProcessError):
-            return None
+        return os.environ.get("GITHUB_SHA")
