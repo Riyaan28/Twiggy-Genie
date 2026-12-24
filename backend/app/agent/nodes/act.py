@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+from langgraph.runtime import Runtime
+
 from app.agent.deps import Deps
 from app.agent.nodes.clarify_gate import question
 from app.agent.policies.decisions import allowed
@@ -81,6 +83,9 @@ async def candidates(
     cap_eta = intent.get("max_eta_minutes")
     spice = intent.get("spice")
     filters: dict[str, Any] = {"limit": 25, "exclude_allergens": sorted(exclusions)}
+    city = intent.get("city") or state.get("profile_view", {}).get("city")
+    if city:
+        filters["city"] = city
     if intent.get("cuisine"):
         filters["cuisine"] = intent["cuisine"]
     if cap:
@@ -134,7 +139,8 @@ async def candidates(
     )[:3]
 
 
-async def act(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     intent, plan = state.get("intent", {}), state.get("plan", {})
     branch = plan.get("branch")
     cart = state.get("cart_view", {})

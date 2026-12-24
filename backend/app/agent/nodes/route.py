@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from app.agent.deps import Deps
 from app.agent.state import GenieState
 
 BRANCHES = {
@@ -21,7 +20,7 @@ BRANCHES = {
 }
 
 
-async def route(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def route(state: GenieState) -> dict[str, Any]:
     intent = state.get("intent", {})
     action = intent.get("action")
     observed = state.get("sniffed", {})

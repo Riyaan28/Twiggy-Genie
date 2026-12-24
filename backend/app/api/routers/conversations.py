@@ -84,6 +84,8 @@ async def turn(
         message = json.dumps({"text": result.get("assistant_message", "")})
         if result.get("assistant_message"):
             yield f"event: token\ndata: {message}\n\n"
+        if result.get("cards"):
+            yield f"event: cards\ndata: {json.dumps({'cards': result['cards']})}\n\n"
         if result.get("__interrupt__"):
             interrupt_value = result["__interrupt__"][0].value
             interrupt = json.dumps(interrupt_value)

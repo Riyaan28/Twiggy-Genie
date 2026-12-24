@@ -3,13 +3,15 @@
 from typing import Any
 
 from langchain_core.messages import HumanMessage
+from langgraph.runtime import Runtime
 
 from app.agent.deps import Deps
 from app.agent.policies.decisions import clean_text, sniff
 from app.agent.state import GenieState
 
 
-async def load_and_sniff(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def load_and_sniff(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     text = clean_text(state.get("text", ""))
     language_hint = state.get("language_hint")
     observed = sniff(text, language_hint)

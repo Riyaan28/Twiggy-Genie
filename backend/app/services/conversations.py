@@ -123,5 +123,5 @@ class ConversationService:
             row = await uow.session.get(Conversation, conversation_id)
             if row:
                 row.last_turn = result.get("turn", row.last_turn)
-                row.gate_pending = interrupted or bool(result.get("gate", {}).get("pending"))
+                row.gate_pending = interrupted or bool((result.get("gate") or {}).get("pending"))
         return dict(result)

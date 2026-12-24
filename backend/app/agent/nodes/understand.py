@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from langgraph.runtime import Runtime
 from pydantic import ValidationError
 
 from app.agent.deps import Deps
@@ -12,7 +13,8 @@ from app.core.allergens import normalize_allergens
 from app.core.errors import AppError
 
 
-async def understand(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def understand(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     text, observed = state.get("text", ""), state.get("sniffed", {})
     profile = state.get("profile_view", {})
     messages = [

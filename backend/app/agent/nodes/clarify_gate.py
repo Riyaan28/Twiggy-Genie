@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from app.agent.deps import Deps
 from app.agent.state import GenieState
 
 
@@ -10,7 +9,7 @@ def question(slot: str, text: str, **values: Any) -> dict[str, Any]:
     return {"pending_question": {"slot": slot, "text": text, **values}, "facts": {"question": text}}
 
 
-async def clarify_gate(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def clarify_gate(state: GenieState) -> dict[str, Any]:
     plan, intent = state.get("plan", {}), state.get("intent", {})
     branch = plan.get("branch", "clarify")
     profile = state.get("profile_view", {})
@@ -19,6 +18,10 @@ async def clarify_gate(state: GenieState, deps: Deps) -> dict[str, Any]:
     )
     if writes_cart and profile.get("diet_unset", True):
         return question("diet", "Which diet should I use? Set your diet in your profile first.")
+    if branch in {"recommend", "search_order"} and not (
+        profile.get("city") or intent.get("city")
+    ):
+        return question("city", "Which city should I search in?")
     if branch == "cancel":
         order_id = state.get("latest_order_id")
         if order_id:

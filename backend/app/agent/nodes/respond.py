@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+from langgraph.runtime import Runtime
+
 from app.agent.deps import Deps
 from app.agent.policies.decisions import clean_text
 from app.agent.state import GenieState
@@ -76,14 +78,20 @@ def template(state: GenieState) -> str:
     return "Aap kya khana chahenge?" if style != "en" else "What would you like to eat?"
 
 
-async def respond(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     fallback = template(state)
+    reply_style = state.get("reply_style", "en")
     try:
         result = await deps.llm.complete(
             [
                 {
                     "role": "system",
-                    "content": "Use only the supplied facts. Never invent numbers or IDs.",
+                    "content": (
+                        "Use only the supplied facts. Never invent numbers or IDs. "
+                        f"Reply exclusively in the requested style: {reply_style}. "
+                        "Keep dish and restaurant names exactly as supplied."
+                    ),
                 },
                 {"role": "user", "content": str(state.get("facts", {}))},
             ],
@@ -96,11 +104,24 @@ async def respond(state: GenieState, deps: Deps) -> dict[str, Any]:
             result
             if all(number in allowed for number in numbers)
             and names_preserved(result, state.get("facts", {}))
+            and (reply_style == "en" or not result.isascii())
             else fallback
         )
     except Exception:
         message = fallback
+    facts = state.get("facts", {})
+    cards = [state["preview_card"]] if state.get("preview_card") else []
+    if not cards and facts.get("options"):
+        cards = [{
+            "type": "dish",
+            "dish_id": option.get("id"),
+            "name": option.get("name"),
+            "restaurant_name": option.get("restaurant_name"),
+            "price": option.get("price"),
+            "eta_minutes": option.get("eta_minutes"),
+            "eligible": option.get("eligible", True),
+        } for option in facts["options"][:3]]
     return {
         "assistant_message": message,
-        "cards": [state["preview_card"]] if state.get("preview_card") else [],
+        "cards": cards,
     }

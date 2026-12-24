@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import type { components } from "./types/types.gen";
 import { api } from "./services/api";
@@ -95,30 +95,137 @@ function GeniePage({ token }: { token: string }) {
   const [text, setText] = useState("");
   const [languageHint, setLanguageHint] = useState<"auto" | "en" | "hi" | "hinglish">("auto");
   const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
+  const [cards, setCards] = useState<{dish_id?: string; name?: string; restaurant_name?: string; price?: number; eta_minutes?: number}[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [gatePending, setGatePending] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const [inputMode, setInputMode] = useState<"text" | "voice">("text");
-  useEffect(() => { setVoiceSupported("SpeechRecognition" in window || "webkitSpeechRecognition" in window); }, []);
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const shouldListenRef = useRef(false);
+  const restartTimerRef = useRef<number | null>(null);
+  const networkRetryCountRef = useRef(0);
+  useEffect(() => {
+    setVoiceSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    return () => {
+      shouldListenRef.current = false;
+      networkRetryCountRef.current = 0;
+      if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+    };
+  }, []);
   function listen() {
-    const SpeechRecognition = (window as Window & { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition
-      || (window as Window & { webkitSpeechRecognition?: new () => SpeechRecognition }).webkitSpeechRecognition;
+    const activeRecognition = recognitionRef.current;
+    if (activeRecognition) {
+      shouldListenRef.current = false;
+      networkRetryCountRef.current = 0;
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+      recognitionRef.current = null;
+      activeRecognition.stop();
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
+    recognitionRef.current = recognition;
+    shouldListenRef.current = true;
+    networkRetryCountRef.current = 0;
+    setVoiceError("");
     recognition.lang = languageHint === "hi" ? "hi-IN" : "en-IN";
-    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.interimResults = true;
     recognition.onstart = () => setListening(true);
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => setListening(false);
-    recognition.onresult = event => { setText(event.results[0][0].transcript); setInputMode("voice"); };
-    recognition.start();
+    recognition.onerror = event => {
+      if (event.error === "no-speech") {
+        networkRetryCountRef.current = 0;
+        return;
+      }
+      if (event.error === "aborted") return;
+      if (event.error === "network" && shouldListenRef.current) {
+        networkRetryCountRef.current += 1;
+        if (networkRetryCountRef.current <= 3) {
+          setVoiceError("Voice connection interrupted. Reconnecting…");
+          return;
+        }
+      }
+      shouldListenRef.current = false;
+      recognitionRef.current = null;
+      setListening(false);
+      const messages: Record<string, string> = {
+        "not-allowed": "Microphone access is blocked. Allow microphone access for this site and try again.",
+        "service-not-allowed": "Microphone access is blocked. Allow microphone access for this site and try again.",
+        "audio-capture": "No microphone was found. Connect a microphone and try again.",
+        network: "Voice recognition is unavailable. Check your internet connection and try again.",
+        "language-not-supported": "Voice recognition does not support the selected language.",
+      };
+      setVoiceError(
+        messages[event.error] ?? `Voice recognition stopped (${event.error}). Check microphone access and try again.`,
+      );
+    };
+    let finalTranscript = "";
+    recognition.onresult = event => {
+      let interimTranscript = "";
+      for (let index = event.resultIndex; index < event.results.length; index++) {
+        const result = event.results[index];
+        if (result.isFinal) finalTranscript += `${result[0].transcript} `;
+        else interimTranscript += result[0].transcript;
+      }
+      const transcript = `${finalTranscript}${interimTranscript}`.trim();
+      if (transcript) {
+        networkRetryCountRef.current = 0;
+        setVoiceError("");
+        setText(transcript);
+        setInputMode("voice");
+      }
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      if (!shouldListenRef.current) {
+        recognitionRef.current = null;
+        setListening(false);
+        return;
+      }
+      const restartDelay = networkRetryCountRef.current
+        ? 500 * 2 ** (networkRetryCountRef.current - 1)
+        : 250;
+      restartTimerRef.current = window.setTimeout(() => {
+        restartTimerRef.current = null;
+        if (recognitionRef.current !== recognition || !shouldListenRef.current) return;
+        try {
+          recognition.start();
+        } catch {
+          shouldListenRef.current = false;
+          recognitionRef.current = null;
+          setListening(false);
+          setVoiceError("Voice recognition stopped unexpectedly. Please try again.");
+        }
+      }, restartDelay);
+    };
+    try {
+      recognition.start();
+    } catch {
+      shouldListenRef.current = false;
+      recognitionRef.current = null;
+      setListening(false);
+      setVoiceError("Could not start voice recognition. Check microphone access and try again.");
+    }
   }
   async function send(decision?: "approve" | "decline") {
     if (decision) setGatePending(false);
     if (!decision && !text.trim()) return;
     setBusy(true);
+    const outgoingText = text;
+    if (!decision) {
+      setMessages(current => [...current, {role: "You", content: outgoingText}]);
+    }
     try {
       let id = conversationId;
       if (!id) {
@@ -155,18 +262,18 @@ function GeniePage({ token }: { token: string }) {
         for (const event of events) {
           const data = event.split("data: ")[1];
           if (!data) continue;
-          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}};
+          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: typeof cards};
           if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
           if (payload.preview) {
             const total = payload.preview.total ?? "";
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
+          if (payload.cards) setCards(payload.cards);
           if (event.startsWith("event: interrupt")) { setGatePending(true); setNotice("Review the preview, then approve or decline."); }
           if (event.startsWith("event: tool_call")) setMessages(current => [...current, {role: "Tool", content: "Checking your request…"}]);
         }
       }
       if (!decision) {
-        setMessages(current => [...current, {role: "You", content: text}]);
         setText("");
         setInputMode("text");
       }
@@ -174,16 +281,19 @@ function GeniePage({ token }: { token: string }) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
     } finally { setBusy(false); }
   }
+  async function addCard(dishId: string) {
+    await api("/api/cart/items", token, {method: "POST", body: JSON.stringify({dish_id: dishId, quantity: 1, mode: "add"})});
+  }
   return <section className="genie page"><div className="genie-heading"><div><p className="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p><h1>What are we eating?</h1><p className="muted">Tell me what you are craving and I will find the right fit.</p></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <div className="empty-chat"><span className="genie-orb">✦</span><strong>Hi, I’m Genie</strong><span>Try “Find me a light dinner under ₹500”</span></div>}{messages.map((message, index) =>
-    <p key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}</div>
+    <p className={message.role === "You" ? "message-you" : "message-genie"} key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}{cards.length > 0 && <div className="genie-cards">{cards.map(card => <article key={card.dish_id}><strong>{card.name}</strong><span>{card.restaurant_name}</span><span>₹{card.price} · {card.eta_minutes} min</span>{card.dish_id && <button onClick={() => void addCard(card.dish_id!)}>Add to cart</button>}</article>)}</div>}</div>
     {notice && <p className="approval-note" role="status">{notice}</p>}
     <label>Reply language <select value={languageHint} onChange={event => setLanguageHint(event.target.value as typeof languageHint)}>
       <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
     </select></label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
-        placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy || listening} aria-label="Speak your request">{listening ? "●" : "🎙"}</button>}<button disabled={busy || !text.trim()}>Send</button>
-    </form><div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span><button onClick={() => void send("approve")} disabled={busy}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
+        placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}<button disabled={busy || !text.trim()}>Send</button>
+    </form>{voiceError && <p role="alert">{voiceError}</p>}<div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span><button onClick={() => void send("approve")} disabled={busy}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
 }
 
 function CartPage({ token }: { token: string }) {

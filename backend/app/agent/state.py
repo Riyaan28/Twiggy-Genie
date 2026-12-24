@@ -6,7 +6,7 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 from pydantic import Field, StrictInt
 
-from app.schemas.auth import Contract, Diet
+from app.schemas.auth import City, Contract, Diet
 
 Action = Literal[
     "search_order",
@@ -64,6 +64,7 @@ class TurnIntent(Contract):
         ]
         | None
     ) = None
+    city: City | None = None
     restaurant_ref: str | None = Field(default=None, max_length=60)
     quantity: StrictInt | None = Field(default=None, ge=1, le=50)
     spice: Spice | None = None

@@ -2,12 +2,15 @@
 
 from typing import Any
 
+from langgraph.runtime import Runtime
+
 from app.agent.deps import Deps
 from app.agent.state import GenieState
 from app.core.errors import ErrorCode
 
 
-async def place(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def place(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     gate = state.get("gate") or {}
     confirmation_id = state.get("confirmation_id")
     if gate.get("decision") != "approve" or not confirmation_id:

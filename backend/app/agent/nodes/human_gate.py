@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
 from app.agent.deps import Deps
@@ -9,7 +10,8 @@ from app.agent.policies.decisions import confirmation
 from app.agent.state import GenieState
 
 
-async def human_gate(state: GenieState, deps: Deps) -> dict[str, Any]:
+async def human_gate(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
+    deps = runtime.context
     gate = state.get("gate") or {}
     answer = interrupt(
         {
