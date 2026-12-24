@@ -51,3 +51,10 @@ async def add_item(
 @router.get("/groups/{group_id}")
 async def summary(group_id: UUID, caller: CallerDep, request: Request) -> GroupView:
     return await service(request).summary(caller, group_id)
+
+
+@router.delete("/groups/{group_id}/participants/{participant_id}", status_code=204)
+async def remove_participant(
+    group_id: UUID, participant_id: UUID, caller: CallerDep, request: Request
+) -> None:
+    await service(request).remove_participant(caller, group_id, participant_id)

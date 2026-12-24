@@ -27,6 +27,7 @@ class GroupItemChange(Contract):
     dish_id: str = Field(pattern=r"^D[0-9]{4}$")
     quantity: StrictInt = Field(default=1, ge=0, le=20)
     mode: str = Field(default="add", pattern="^(add|set)$")
+    expected_version: StrictInt | None = Field(default=None, ge=0)
 
 
 class GroupCreateView(Contract):

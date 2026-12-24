@@ -169,6 +169,10 @@ class GroupService:
             group = await self._group(session, token, lock=True)
             if group.status != "OPEN":
                 raise AppError(ErrorCode.GROUP_LOCKED)
+            if data.expected_version is not None and data.expected_version != group.version:
+                raise AppError(
+                    ErrorCode.GROUP_VERSION_CONFLICT, details={"current_version": group.version}
+                )
             participant = await self._participant(session, group, secret, lock=True)
             dish = await session.get(Dish, data.dish_id)
             restaurant = await session.get(Restaurant, group.restaurant_id)
@@ -220,6 +224,33 @@ class GroupService:
                     )
             group.version += 1
             await session.flush()
+
+    async def remove_participant(
+        self, caller: CallerContext, group_id: UUID, participant_id: UUID
+    ) -> None:
+        async with UnitOfWork(self.factory) as uow:
+            session = uow.session
+            group = await session.scalar(
+                select(GroupOrder)
+                .where(GroupOrder.id == group_id, GroupOrder.host_user_id == UUID(caller.user_id))
+                .with_for_update()
+            )
+            if group is None:
+                raise AppError(ErrorCode.NOT_FOUND)
+            if group.status != "OPEN":
+                raise AppError(ErrorCode.GROUP_LOCKED)
+            participant = await session.scalar(
+                select(GroupParticipant).where(
+                    GroupParticipant.id == participant_id,
+                    GroupParticipant.group_id == group.id,
+                    GroupParticipant.is_host.is_(False),
+                    GroupParticipant.left_at.is_(None),
+                )
+            )
+            if participant is None:
+                raise AppError(ErrorCode.NOT_FOUND)
+            participant.left_at = self.clock.now()
+            group.version += 1
 
     async def summary(self, caller: CallerContext, group_id: UUID) -> GroupView:
         async with self.factory() as session:
