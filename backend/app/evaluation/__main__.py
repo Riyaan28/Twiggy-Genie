@@ -22,9 +22,7 @@ def main() -> None:
     if args.hidden:
         print(
             json.dumps(
-                runner.hidden_simulation(
-                    seed=args.seed, mode=args.mode, base_url=args.base_url
-                ),
+                runner.hidden_simulation(seed=args.seed, mode=args.mode, base_url=args.base_url),
                 indent=2,
                 sort_keys=True,
             )

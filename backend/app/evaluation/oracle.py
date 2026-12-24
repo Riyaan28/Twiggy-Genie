@@ -95,9 +95,7 @@ def summarize(rows: list[dict[str, Any]], *, mode: str, target: int) -> dict[str
             "out": sum(int(row.get("tokens_out") or 0) for row in rows),
         },
         "cost_usd": 0.0,
-        "error_rate": sum(row["status"] == "ERROR" for row in rows) / len(rows)
-        if rows
-        else 0.0,
+        "error_rate": sum(row["status"] == "ERROR" for row in rows) / len(rows) if rows else 0.0,
         "failures": [
             {"intent_id": row["intent_id"], "why": row["violations"]}
             for row in rows
