@@ -79,6 +79,7 @@ function MenuPage({ token }: { token: string }) {
 function GeniePage({ token }: { token: string }) {
   const [conversationId, setConversationId] = useState("");
   const [text, setText] = useState("");
+  const [languageHint, setLanguageHint] = useState<"auto" | "en" | "hi" | "hinglish">("auto");
   const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,7 +98,10 @@ function GeniePage({ token }: { token: string }) {
       const response = await fetch(`/api/conversations/${id}/turns`, {
         method: "POST",
         headers: {"Authorization": `Bearer ${token}`, "Content-Type": "application/json"},
-        body: JSON.stringify(decision ? {decision} : {text}),
+        body: JSON.stringify(decision ? {decision} : {
+          text,
+          ...(languageHint !== "auto" ? {language_hint: languageHint} : {}),
+        }),
       });
       if (!response.ok) throw new Error(`Turn failed (${response.status})`);
       const reader = response.body?.getReader();
@@ -134,6 +138,9 @@ function GeniePage({ token }: { token: string }) {
   return <section className="genie"><div className="genie-heading"><div><p className="eyebrow">PERSONAL FOOD ASSISTANT</p><h2>Genie</h2></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <p className="empty-chat">Ask for a dish, a cuisine, or something under a budget.</p>}{messages.map((message, index) =>
     <p key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}</div>
     {notice && <p className="approval-note" role="status">{notice}</p>}
+    <label>Reply language <select value={languageHint} onChange={event => setLanguageHint(event.target.value as typeof languageHint)}>
+      <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
+    </select></label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
         placeholder="Ask Genie what to eat" disabled={busy} /><button disabled={busy}>Send</button>
