@@ -175,3 +175,11 @@ The Phase 5 registry includes the five private recommendation, memory, and
 group registrations named in Chapter 14.8. Their later-phase service handlers
 are unavailable and return GATEWAY_DEGRADED without performing a write. All
 eight core tool handlers run on both transports and the fallback.
+
+## DEV-21 — Phase 6 provider bake-off
+
+No provider credentials or model IDs were configured in the workspace, so a
+live structured-output bake-off could not run. The router supports configured
+Gemini, Groq, and OpenRouter OpenAI-compatible endpoints, applies a 10-second
+provider timeout, and falls back in configured order. The tested agent path
+uses a fake LLM and remains deterministic without credentials.

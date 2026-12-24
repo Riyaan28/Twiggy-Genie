@@ -2,6 +2,26 @@
 
 Tracking phase-by-phase implementation per SRS Chapters 45 and 47.10.
 
+## Phase 6 — LangGraph agent · 2026-12-23
+
+Implemented the frozen eight-node LangGraph topology with typed state,
+deterministic sniffing and confirmation grammar, validated intent extraction,
+code-owned routing, one-question clarification, gateway-backed action and
+placement, a single human interrupt gate, response fallback, and bounded
+recovery. The graph contains no free-form tool loop.
+
+- Requirements covered — FR-AGENT-001 through FR-AGENT-008 baseline behavior,
+  BR-12, BR-15, BR-23 through BR-25, NFR-PERF-03, and Chapters 16–18.
+- Tests — 12 deterministic agent acceptance tests passed. They cover topology,
+  route branches, confirmation grammar, allergen and budget sniffing, and
+  recovery decisions. Ruff and mypy passed across 109 files.
+- Provider status — the live bake-off was not run because no provider keys or
+  model IDs are configured. DEV-21 records this explicitly. Provider selection
+  and timeout fallback are implemented through `LlmRouter`.
+- Pending — conversation REST/SSE endpoints, database message persistence,
+  checkpoint runner wiring, and a live provider subset remain for the next
+  interface phase.
+
 ## Phase 5 — MCP server · 2026-12-23
 
 - Delivered FR-MCP-001–009 for the public surface. The SDK serves the eight
