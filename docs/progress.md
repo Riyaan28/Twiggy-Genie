@@ -247,3 +247,8 @@ The earlier Phase 0 entry below is retained as historical context. Its open item
   Three frontend tests, build, TypeScript, and ESLint pass.
 
 The local isolated PostgreSQL Docker stack was unavailable during this run because Docker Desktop's Linux engine was stopped. Unit security and agent checks ran successfully. Database-backed integration and MCP isolation suites remain queued for the next CI run, where PostgreSQL is provisioned by the workflow.
+
+GitHub Actions run 51618483652 provisioned PostgreSQL and completed the full
+backend test suite, frontend checks, dependency audits, secret scan, and
+generated OpenAPI verification successfully. Phase 8 now has CI-backed coverage
+for the database-dependent security and isolation suites.
