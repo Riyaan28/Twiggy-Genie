@@ -230,3 +230,7 @@ The earlier Phase 0 entry below is retained as historical context. Its open item
 4. Note: `npm install --legacy-peer-deps` reported 2 high severity vulnerabilities in `frontend/` (to be reviewed/resolved once `DEV-08` is settled).
 
 - Live provider bake-off completed. Groq is first for latency and reliability. Gemini was updated from unavailable gemini-2.5-flash to gemini-3.5-flash-lite after the API returned HTTP 404. OpenRouter free routing passed structured JSON with higher latency.
+- Phase 7 started from the SRS Chapter 34 event contract. The Genie page now
+  renders streamed message and interrupt events, preserves approval controls,
+  and shows a structured preview summary without exposing confirmation IDs.
+  Three frontend tests, build, TypeScript, and ESLint pass.
