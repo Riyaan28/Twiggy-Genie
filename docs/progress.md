@@ -221,3 +221,5 @@ The earlier Phase 0 entry below is retained as historical context. Its open item
 2. Start Docker Desktop if you want to verify `docker compose up --build` serving `/healthz` (and for Phase 1 PostgreSQL 16 integration tests).
 3. Confirm whether `docs/reference/desktop.ini` (accidentally tracked in git HEAD) may be removed.
 4. Note: `npm install --legacy-peer-deps` reported 2 high severity vulnerabilities in `frontend/` (to be reviewed/resolved once `DEV-08` is settled).
+
+- Live provider bake-off completed. Groq is first for latency and reliability. Gemini was updated from unavailable gemini-2.5-flash to gemini-3.5-flash-lite after the API returned HTTP 404. OpenRouter free routing passed structured JSON with higher latency.

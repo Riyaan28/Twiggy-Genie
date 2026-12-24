@@ -183,3 +183,8 @@ live structured-output bake-off could not run. The router supports configured
 Gemini, Groq, and OpenRouter OpenAI-compatible endpoints, applies a 10-second
 provider timeout, and falls back in configured order. The tested agent path
 uses a fake LLM and remains deterministic without credentials.
+
+## DEV-22 — Provider bake-off result
+
+Live structured-output bake-off on 2026-12-24 used three identical JSON prompts and three runs per provider. Groq openai/gpt-oss-120b produced 3/3 valid responses with approximately 502–707 ms latency. Gemini gemini-3.5-flash-lite produced 1/1 valid retest at approximately 1530 ms after the previous gemini-2.5-flash ID returned HTTP 404. OpenRouter openrouter/free produced 3/3 valid responses with approximately 3489 ms on the retest and 6254–8192 ms in the initial run. Local .env now uses LLM_PROVIDER_ORDER=groq,gemini,openrouter.
+
