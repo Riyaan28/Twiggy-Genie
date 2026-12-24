@@ -27,7 +27,7 @@ verify-data: ## Run dataset integrity tests (Phase 1+)
 	cd backend && python -m pytest tests/data/ -q
 
 eval: ## Run live evaluation harness (Phase 9+)
-	cd backend && python -m app.evaluation --intents all40
+	cd backend && python -m app.evaluation --intents all40 --mode live --persist
 
 eval-replay: ## Run evaluation harness in replay mode (Phase 9+)
 	cd backend && python -m app.evaluation --intents all40 --mode replay

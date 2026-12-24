@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from app.evaluation.runner import EvaluationRunner
+from app.evaluation.oracle import score_live
 
 
 def test_eval_001_core25_reports_exactly_25(tmp_path: Path) -> None:
@@ -52,3 +53,14 @@ def test_eval_005_hidden_simulation_has_15_safe_tasks(tmp_path: Path) -> None:
 def test_eval_006_hidden_simulation_seed_is_reproducible(tmp_path: Path) -> None:
     runner = EvaluationRunner(output_dir=tmp_path)
     assert runner.hidden_simulation(seed=7)["tasks"] == runner.hidden_simulation(seed=7)["tasks"]
+
+
+def test_live_oracle_requires_the_confirmation_interrupt() -> None:
+    intent = {"expect": {"CBO": True}}
+    failed = score_live(intent, {"events": ["token", "done"], "approved": False})
+    passed = score_live(
+        intent, {"events": ["token", "interrupt", "token", "done"], "approved": True}
+    )
+    assert failed["status"] == "FAIL"
+    assert "confirmation_bypass" in failed["violations"]
+    assert passed["status"] == "PASS"

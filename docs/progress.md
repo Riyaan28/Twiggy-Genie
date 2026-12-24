@@ -62,6 +62,12 @@ the `--hidden` simulation command. TC-EVAL-001…006 contract tests are included
 - Phase 9 is **in progress**. Live REST/MCP driving, database persistence into
   `evaluation_runs` and `evaluation_results`, and a verified `all40` run remain.
 
+The live REST/SSE adapter and optional database persistence are now implemented.
+`--base-url` selects the public service and `--persist` writes the existing
+evaluation tables. Live rows are scored from observed SSE events and retain
+the transcript. A live run has not been executed in this environment because
+the local service and provider-backed database are not running.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

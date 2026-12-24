@@ -8,9 +8,9 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from app.evaluation.oracle import score_fixture, summarize
+from app.evaluation.oracle import score_fixture, score_live, summarize
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,12 +35,19 @@ class EvaluationRunner:
         return selected
 
     def run(
-        self, *, selector: str = "all40", mode: str = "replay", seed: int = 1
+        self,
+        *,
+        selector: str = "all40",
+        mode: str = "replay",
+        seed: int = 1,
+        base_url: str = "http://localhost:8000",
+        persist: bool = False,
+        resume: bool = False,
     ) -> dict[str, Any]:
         if mode not in {"fake", "replay", "live"}:
             raise ValueError("--mode must be fake, replay, or live")
         selected = self.select(selector)
-        cache = self._load_cache() if mode == "replay" else {}
+        cache = self._load_cache() if mode == "replay" or resume else {}
         rows: list[dict[str, Any]] = []
         for intent in selected:
             key = hashlib.sha256(
@@ -48,7 +55,13 @@ class EvaluationRunner:
             ).hexdigest()
             row = cache.get(key) if mode == "replay" else None
             if row is None:
-                row = score_fixture(intent, mode=mode)
+                if mode == "live":
+                    from app.evaluation.live import LiveRestAdapter
+
+                    observation = LiveRestAdapter(base_url).run_intent(intent)
+                    row = score_live(intent, observation)
+                else:
+                    row = score_fixture(intent, mode=mode)
                 row["cache_key"] = key
             rows.append({"intent_id": intent["id"], **row})
         summary = summarize(rows, mode=mode, target=len(selected))
@@ -62,7 +75,48 @@ class EvaluationRunner:
             "results": rows,
         }
         self._write(payload)
+        if persist:
+            self._persist(payload)
         return payload
+
+    def _persist(self, payload: dict[str, Any]) -> None:
+        """Persist a completed run using the existing evaluation tables."""
+        import asyncio
+
+        asyncio.run(self._persist_async(payload))
+
+    async def _persist_async(self, payload: dict[str, Any]) -> None:
+        from app.core.config import Settings
+        from app.db.engine import get_session_factory
+        from app.models.meta import EvaluationResult, EvaluationRun
+
+        run_data = payload["summary"]
+        async with get_session_factory(Settings())() as session:
+            run = EvaluationRun(
+                id=UUID(payload["run_id"]),
+                mode="replay" if run_data["mode"] == "replay" else "live",
+                git_sha=payload.get("git_sha"),
+                intents_attempted=run_data["intents_run"],
+                summary=run_data,
+            )
+            session.add(run)
+            for row in payload["results"]:
+                session.add(
+                    EvaluationResult(
+                        run_id=UUID(payload["run_id"]),
+                        intent_id=row["intent_id"],
+                        status=row["status"],
+                        violations=row.get("violations", []),
+                        tool_calls=row.get("tool_calls"),
+                        llm_calls=row.get("llm_calls"),
+                        latency_ms=row.get("latency_ms"),
+                        tokens_in=row.get("tokens_in"),
+                        tokens_out=row.get("tokens_out"),
+                        transcript=row.get("transcript"),
+                        notes=row.get("notes"),
+                    )
+                )
+            await session.commit()
 
     def hidden_simulation(self, *, seed: int = 1) -> dict[str, Any]:
         # Deterministic 15-task selection required by Chapter 39.4.

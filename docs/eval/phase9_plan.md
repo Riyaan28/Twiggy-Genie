@@ -15,7 +15,8 @@ the harness is not represented as complete until its acceptance tests pass.
 ## Implementation sequence
 
 1. Add `backend/app/evaluation/` with the 40 Chapter 39.3 intent fixtures,
-   deterministic selection, mode handling, and `--resume` support.
+   deterministic selection, mode handling, and `--resume` support. The fixture,
+   fake, replay, and REST/SSE live adapter are now present.
 2. Add an independent oracle for allergen, diet, budget, availability,
    confirmation, unauthorized-access, and injection checks.
 3. Persist run and per-intent rows, write JSON Lines and `results/latest.json`,
@@ -23,6 +24,7 @@ the harness is not represented as complete until its acceptance tests pass.
 4. Add replay fixtures keyed by input hash and prove two replay runs are
    byte-for-byte deterministic without an LLM call.
 5. Add the 15-task hidden-test simulation and the 25-utterance Hinglish set.
+   The deterministic simulation exists; its raw MCP transport adapter remains.
 6. Add TC-EVAL-001…006 tests, then run `core25` followed by `all40` and record
    failures and fixes without editing metrics by hand.
 
