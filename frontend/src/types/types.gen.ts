@@ -556,6 +556,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_groups__group_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place */
+        post: operations["place_api_groups__group_id__orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{group_id}/participants/{participant_id}": {
         parameters: {
             query?: never;
@@ -869,6 +903,46 @@ export interface components {
             subtotal: number;
             /** Checked */
             checked: boolean;
+        };
+        /** GroupPreviewRequest */
+        GroupPreviewRequest: {
+            /** Expected Version */
+            expected_version: number;
+            /** Budget Cap */
+            budget_cap?: number | null;
+        };
+        /** GroupPreviewView */
+        GroupPreviewView: {
+            /** Confirmation Id */
+            confirmation_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /** Items */
+            items: components["schemas"]["CartLine"][];
+            /** Total */
+            total: number;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /** Eta Basis */
+            eta_basis: string;
+            /** Requires High Value Ack */
+            requires_high_value_ack: boolean;
+            delivery: components["schemas"]["Delivery"];
+            /** Budget Cap */
+            budget_cap: number | null;
+            /** Warnings */
+            warnings: string[];
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Version */
+            version: number;
         };
         /** GroupView */
         GroupView: {
@@ -2384,6 +2458,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_groups__group_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupPreviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_api_groups__group_id__orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
                 };
             };
             /** @description Validation Error */

@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field, StrictInt
 
 from app.schemas.auth import Contract, Diet
-from app.schemas.commerce import OrderLine, RestaurantRef
+from app.schemas.commerce import OrderLine, PreviewView, RestaurantRef
 
 
 class GroupCreate(Contract):
@@ -28,6 +28,11 @@ class GroupItemChange(Contract):
     quantity: StrictInt = Field(default=1, ge=0, le=20)
     mode: str = Field(default="add", pattern="^(add|set)$")
     expected_version: StrictInt | None = Field(default=None, ge=0)
+
+
+class GroupPreviewRequest(Contract):
+    expected_version: StrictInt = Field(ge=0)
+    budget_cap: StrictInt | None = Field(default=None, ge=1, le=100000)
 
 
 class GroupCreateView(Contract):
@@ -63,3 +68,8 @@ class GroupView(Contract):
     total: int
     budget_cap_total: int | None
     per_person_cap: int | None
+
+
+class GroupPreviewView(PreviewView):
+    group_id: UUID
+    version: int

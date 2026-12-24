@@ -107,6 +107,14 @@ exposes only display names and checked badges. TC-GRP contract/privacy coverage
 is in place. Group preview, confirmation-backed placement, participant removal,
 and group tracking SSE remain before the full B3 acceptance set is complete.
 
+Group preview and confirmation-backed placement are now implemented: preview
+uses a version compare-and-set, revalidates every line for its participant,
+checks group and per-person caps, and issues a single-use SC-1 confirmation.
+Any edit after lock supersedes the confirmation and reopens the group. Order
+placement consumes the matching host-owned confirmation atomically, rechecks
+eligibility and high-value acknowledgement, and creates an order with the group
+and participant line references. Group cancel and public tracking SSE remain.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

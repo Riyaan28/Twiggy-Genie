@@ -7,6 +7,14 @@ type Restaurant = components["schemas"]["RestaurantView"];
 type Menu = components["schemas"]["MenuView"];
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
+function Suggestions({ token }: { token: string }) {
+  const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
+  useEffect(() => { api<typeof data>("/api/suggestions?limit=3", token).then(setData).catch(() => setData(null)); }, [token]);
+  if (!data?.items.length) return null;
+  return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : ""}</p><div className="cards">{data.items.map(item =>
+    <article key={item.dish.id}><strong>{item.dish.name}</strong><p>{item.restaurant.name} · ₹{item.dish.price}</p><small>{item.reason_codes.join(" · ")}</small></article>)}</div></section>;
+}
+
 function Browse({ token }: { token: string }) {
   const [city, setCity] = useState("");
   const [cuisine, setCuisine] = useState("");
@@ -38,6 +46,7 @@ function Browse({ token }: { token: string }) {
     return () => controller.abort();
   }, [city, cuisine, query, vegOnly, price, spice, token]);
   return <section><h2>Browse restaurants</h2>
+    <Suggestions token={token} />
     <label>City <select value={city} onChange={e => setCity(e.target.value)}>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
     <label>Cuisine <select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="">All</option>
       {["South Indian","Chinese","Street Food","Healthy","North Indian","Seafood","Biryani","Desserts"].map(c => <option key={c}>{c}</option>)}</select></label>

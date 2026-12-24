@@ -8,12 +8,15 @@ from fastapi import APIRouter, Header, Path, Request
 from app.api.deps import CallerDep
 from app.core.errors import AppError, ErrorCode
 from app.db.engine import get_session_factory
+from app.schemas.commerce import OrderView, PlaceRequest
 from app.schemas.groups import (
     GroupCreate,
     GroupCreateView,
     GroupItemChange,
     GroupJoin,
     GroupJoinView,
+    GroupPreviewRequest,
+    GroupPreviewView,
     GroupView,
 )
 from app.services.groups import GroupService
@@ -51,6 +54,22 @@ async def add_item(
 @router.get("/groups/{group_id}")
 async def summary(group_id: UUID, caller: CallerDep, request: Request) -> GroupView:
     return await service(request).summary(caller, group_id)
+
+
+@router.post("/groups/{group_id}/preview")
+async def preview(
+    group_id: UUID, body: GroupPreviewRequest, caller: CallerDep, request: Request
+) -> GroupPreviewView:
+    return await service(request).preview(caller, group_id, body)
+
+
+@router.post("/groups/{group_id}/orders", status_code=201)
+async def place(
+    group_id: UUID, body: PlaceRequest, caller: CallerDep, request: Request
+) -> OrderView:
+    if body.confirmation_id is None:
+        raise AppError(ErrorCode.CONFIRMATION_REQUIRED)
+    return await service(request).place(caller, group_id, body.confirmation_id, body.high_value_ack)
 
 
 @router.delete("/groups/{group_id}/participants/{participant_id}", status_code=204)
