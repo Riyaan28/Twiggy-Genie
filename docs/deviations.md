@@ -214,5 +214,5 @@ has been recorded with real observations. The hidden simulation now has a raw
 MCP transport adapter, but it has not yet been run against a live service in
 this environment.
 
-**Status:** Open; Phase 9 implementation in progress.
+**Status:** Open; implementation and CI verification complete, live evaluation pending.
 

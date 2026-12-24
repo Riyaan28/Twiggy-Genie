@@ -72,6 +72,13 @@ The hidden simulation now also has a raw Streamable HTTP MCP adapter. It uses
 only the eight public tools and records search, menu, cart, preview, and place
 failures per task. The live MCP run remains environment-dependent.
 
+GitHub Actions run [51623996226](https://github.com/Riyaan28/Twiggy-Genie/actions/runs/51623996226)
+passed all backend, frontend, and audit jobs. The Phase 9 implementation and
+TC-EVAL-001…006 suite are CI-verified. The Definition of Done is **conditional**
+until a configured service produces a real live `core25` and `all40` result;
+the fake/replay and MCP adapter paths are verified without inventing live
+metrics.
+
 ## Phase 6 — LangGraph agent · 2026-12-23
 
 Implemented the frozen eight-node LangGraph topology with typed state,

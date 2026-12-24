@@ -36,3 +36,10 @@ the harness is not represented as complete until its acceptance tests pass.
 - README numbers are generated from the latest result file and include failures.
 - Hidden-test simulation reports safety violations as zero or blocks release.
 - TC-EVAL-001…006 pass in CI and the Phase 9 result is linked from progress.md.
+
+## Verification status
+
+The implementation and TC-EVAL-001…006 pass in CI run 51623996226. A live
+provider-backed `core25` and `all40` run remains an environment operation and
+has not been reported as complete. Run `make eval` with the service running and
+provider credentials configured to produce the final `docs/eval/latest.md`.
