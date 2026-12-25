@@ -172,3 +172,55 @@ def test_sniff_is_deterministic_and_safety_overlay() -> None:
 )
 def test_recovery_table(state: dict[str, Any], expected: str) -> None:
     assert recover(GenieState(**state), "act") == expected  # type: ignore[typeddict-item]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["mujhe bhuk lgri hai", "any street food in Mumbai", "I want to eat something spicy under 500"],
+)
+async def test_screenshot_requests_produce_hindi_cards(message: str) -> None:
+    class Loader(FakeLoader):
+        async def load(self, caller: CallerContext) -> dict[str, Any]:
+            data = await super().load(caller)
+            data["profile_view"].update(city="Mumbai", diet="veg", diet_unset=False)
+            return data
+
+    class MenuGateway:
+        async def call(
+            self, name: str, args: dict[str, Any], caller: CallerContext
+        ) -> dict[str, Any]:
+            if name == "search_restaurants":
+                assert args["city"] == "Mumbai"
+                return {"restaurants": [{"id": "R001", "name": "Test kitchen"}]}
+            assert name == "get_menu"
+            return {
+                "dishes": [
+                    {
+                        "id": "D0001",
+                        "name": "Dosa",
+                        "price": 150,
+                        "eta_minutes": 20,
+                        "rating": 4.5,
+                        "spice_level": 3,
+                        "veg_type": "veg",
+                        "allergens": [],
+                        "eligible": True,
+                    }
+                ]
+            }
+
+    caller = CallerContext(user_id=str(uuid4()), token_id="test", kind="session")
+    deps = Deps(
+        caller,
+        cast(ContextLoader, Loader()),
+        MenuGateway(),
+        FakeLLM('{"action":"unclear"}'),
+        FakeClock(),
+    )
+    result = (
+        await build_graph()
+        .compile()
+        .ainvoke({"text": message, "language_hint": "hi", "user_id": caller.user_id}, context=deps)
+    )
+    assert result["cards"][0]["dish_id"] == "D0001"
+    assert "व्यंजन" in result["assistant_message"]

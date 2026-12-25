@@ -38,7 +38,7 @@ def normalize(text: str) -> str:
 
 
 def detect_language(text: str, hint: Language | None = None) -> Language:
-    if hint and hint != "en":
+    if hint:
         return hint
     if re.search(r"[\u0900-\u097f]", text):
         return "hi"

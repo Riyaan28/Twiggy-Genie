@@ -33,13 +33,14 @@ class RegistryGateway:
 
 
 class InMemoryMcpGateway:
-    def __init__(self, client: Client) -> None:
-        self.client = client
+    def __init__(self, server: Server[Any]) -> None:
+        self.server = server
 
     async def call(self, name: str, args: dict[str, Any], caller: CallerContext) -> dict[str, Any]:
         reset = current_caller.set(caller)
         try:
-            outcome = await self.client.call_tool(name, args)
+            async with Client(self.server, cache=None) as client:
+                outcome = await client.call_tool(name, args)
         finally:
             current_caller.reset(reset)
         if outcome.is_error:
@@ -63,7 +64,7 @@ async def open_gateway(server: Server[Any], registry: ToolRegistry) -> AsyncIter
         try:
             client = await stack.enter_async_context(Client(server, cache=None))
             await client.list_tools()
-            gateway = InMemoryMcpGateway(client)
+            gateway = InMemoryMcpGateway(server)
         except Exception as error:
             logger.warning("GATEWAY_DEGRADED", exception_type=type(error).__name__)
             gateway = RegistryGateway(registry)

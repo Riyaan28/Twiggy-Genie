@@ -9,14 +9,16 @@ type Menu = components["schemas"]["MenuView"];
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
 function Suggestions({ token }: { token: string }) {
-  const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
+  const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {id:string; name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
   useEffect(() => { api<typeof data>("/api/suggestions?limit=3", token).then(setData).catch(() => setData(null)); }, [token]);
+  const [feedback,msg] = useState("");
   if (!data?.items?.length) return null;
   return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : ""}</p><div className="cards">{data.items.map(item =>
-    <article key={item.dish.id}><strong>{item.dish.name}</strong><p>{item.restaurant.name} · ₹{item.dish.price}</p><small>{item.reason_codes.join(" · ")}</small></article>)}</div></section>;
+    <article key={item.dish.id}><Link to={"/restaurants/"+item.restaurant.id}>{item.dish.name}</Link><p>{item.restaurant.name} · ₹{item.dish.price}</p><button onClick={()=>void api("/api/cart/items",token,{method:"POST",body:JSON.stringify({dish_id:item.dish.id,quantity:1})}).then(()=>msg(item.dish.name+" added to cart.")).catch(e=>msg(String(e)))}>Add to cart</button></article>)}</div><p role="status">{feedback}</p></section>;
 }
 
 function Browse({ token }: { token: string }) {
+  const [configured,ready]=useState(false);
   const [city, setCity] = useState("");
   const [cuisine, setCuisine] = useState("");
   const [query, setQuery] = useState("");
@@ -27,8 +29,8 @@ function Browse({ token }: { token: string }) {
   const [warning, setWarning] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    api<{ profile: { city: string | null } }>("/api/me", token, { signal: controller.signal })
-      .then(data => setCity(current => current || data.profile?.city || "Pune"))
+    api<{ profile: { city: string | null; diet?:string } }>("/api/me", token, { signal: controller.signal })
+      .then(data => {ready(!!data.profile?.city && !!data.profile?.diet);setCity(current => current || data.profile?.city || "Pune");})
       .catch(() => { if (!controller.signal.aborted) setCity("Pune"); });
     return () => controller.abort();
   }, [token]);
@@ -47,7 +49,7 @@ function Browse({ token }: { token: string }) {
     return () => controller.abort();
   }, [city, cuisine, query, vegOnly, price, spice, token]);
   return <section className="page"><div className="page-heading"><div><p className="eyebrow">DISCOVER YOUR NEXT MEAL</p><h1>Find something delicious</h1><p className="muted">Personalised picks filtered for your preferences.</p></div><Link className="primary action-link" to="/genie">Ask Genie <span>↗</span></Link></div>
-    <Suggestions token={token} />
+    {configured && <Suggestions token={token} />}
     <div className="filter-panel"><label>Location <select value={city} onChange={e => setCity(e.target.value)}>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
     <label>Cuisine <select value={cuisine} onChange={e => setCuisine(e.target.value)}><option value="">All cuisines</option>
       {["South Indian","Chinese","Street Food","Healthy","North Indian","Seafood","Biryani","Desserts"].map(c => <option key={c}>{c}</option>)}</select></label>
@@ -118,19 +120,20 @@ function MenuPage({ token }: { token: string }) {
     {!participant && <button onClick={()=>void groupAction()}>{invite?"Join group order":"Order with friends"}</button>}
     {host && <><label>Share this restaurant link<input readOnly value={location.origin+location.pathname+"#"+invite} onFocus={e=>e.target.select()}/></label><Checkout token={token} group={host}/></>}
     <label>Find dish <input value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
-    <label><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Eligible only</label>
+    <label className="check-label"><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Show only dishes that match my dietary preferences</label>
     {menu && <><h2>{menu.restaurant.name}</h2>{cartMessage && <p className="cart-feedback" role="status">{cartMessage}</p>}<div className="cards">{groupedDishes.map(group => { const d = group[0]; return (
       <article key={d.id}><h3>{d.name}</h3><p>₹{d.price} · {d.eta_minutes} min · Spice {d.spice_level}/5</p>
-        <p>{d.eligible ? "Suits your profile" : d.blocked_by.map(b => b.code + (b.allergen ? ": " + b.allergen : "")).join(", ")}</p>
+        <p>{d.eligible ? "Suits your profile" : d.blocked_by.map(b => b.allergen ? "Contains "+b.allergen : b.code === "DIET_BLOCKED" ? "Outside your selected diet" : b.code.toLowerCase().replaceAll("_"," ")).join(", ")}</p>
         <p>{d.allergens.join(", ") || "No declared allergens"}{group.length > 1 && <small className="variant-note"> · {group.length} menu variants grouped</small>}</p><button className="primary dish-add" disabled={!d.eligible || !!addingDish || (!!invite && !participant)} onClick={() => void addToCart(d.id)}>{addingDish === d.id ? "Adding…" : d.eligible ? (participant ? "Add to group order" : "Add to cart") : "Not eligible"}</button></article>); })}</div></>}</section>;
 }
 
+type DishCard = {dish_id?: string; name?: string; restaurant_name?: string; price?: number; eta_minutes?: number; veg_type?: string; allergens?: string[]; spice_level?: number; rating?: number; prep_minutes?: number};
 function GeniePage({ token }: { token: string }) {
-  const [conversationId, setConversationId] = useState("");
+  const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("genie-thread") || "");
   const [text, setText] = useState("");
-  const [languageHint, setLanguageHint] = useState<"auto" | "en" | "hi" | "hinglish">("auto");
-  const [messages, setMessages] = useState<{role: string; content: string}[]>([]);
-  const [cards, setCards] = useState<{dish_id?: string; name?: string; restaurant_name?: string; price?: number; eta_minutes?: number; veg_type?: string; allergens?: string[]; spice_level?: number; rating?: number; prep_minutes?: number}[]>([]);
+  const [languageHint, setLanguageHint] = useState<"auto" | "en" | "hi" | "hinglish">(() => {const saved=sessionStorage.getItem("genie-language");return saved==="hi" || saved==="hinglish" || saved==="en" ? saved : "auto";});
+  const [messages, setMessages] = useState<{role: string; content: string; cards?:DishCard[]}[]>([]);
+
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [gatePending, setGatePending] = useState(false);
@@ -138,6 +141,17 @@ function GeniePage({ token }: { token: string }) {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [inputMode, setInputMode] = useState<"text" | "voice">("text");
+  const chatRef = useRef<HTMLDivElement>(null);
+  useEffect(()=>{const box=chatRef.current;if(box)box.scrollTop=box.scrollHeight;},[messages]);
+  useEffect(()=>{
+    const thread=sessionStorage.getItem("genie-thread"); if(!thread)return;
+    const controller=new AbortController();
+    api<{role:string;content:string;meta?:{cards?:DishCard[]}}[]>("/api/conversations/"+thread+"/messages",token,{signal:controller.signal}).then(rows=>{
+      setMessages(rows.map(m=>({role:m.role==="user"?"You":"Genie",content:m.content,cards:m.meta?.cards?.filter(c=>c.dish_id)})));
+
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[token]);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const shouldListenRef = useRef(false);
   const restartTimerRef = useRef<number | null>(null);
@@ -268,7 +282,7 @@ function GeniePage({ token }: { token: string }) {
           method: "POST", body: JSON.stringify({title: "Genie chat"}),
         });
         id = created.id;
-        setConversationId(id);
+        sessionStorage.setItem("genie-thread",id); setConversationId(id);
       }
       const response = await fetch(`/api/conversations/${id}/turns`, {
         method: "POST",
@@ -297,13 +311,13 @@ function GeniePage({ token }: { token: string }) {
         for (const event of events) {
           const data = event.split("data: ")[1];
           if (!data) continue;
-          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: typeof cards};
+          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: DishCard[]};
           if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
           if (payload.preview) {
             const total = payload.preview.total ?? "";
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
-          if (payload.cards) setCards(payload.cards.filter(c => c.dish_id));
+          if (payload.cards) setMessages(rows=>rows.map((m,i)=>i===rows.length-1?{...m,cards:payload.cards?.filter(c=>c.dish_id)}:m));
           if (event.startsWith("event: interrupt")) { setGatePending(true); setNotice("Review the preview, then approve or decline."); }
           if (event.startsWith("event: tool_call")) setMessages(current => [...current, {role: "Tool", content: "Checking your request…"}]);
         }
@@ -319,10 +333,10 @@ function GeniePage({ token }: { token: string }) {
   async function addCard(dishId: string) {
     await api("/api/cart/items", token, {method: "POST", body: JSON.stringify({dish_id: dishId, quantity: 1, mode: "add"})});
   }
-  return <section className="genie page"><div className="genie-heading"><div><p className="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p><h1>What are we eating?</h1><p className="muted">Tell me what you are craving and I will find the right fit.</p></div><span className="status-dot">Online</span></div><div className="chat">{messages.length === 0 && <div className="empty-chat"><span className="genie-orb">✦</span><strong>Hi, I’m Genie</strong><span>Try “Find me a light dinner under ₹500”</span></div>}{messages.map((message, index) =>
-    <p className={message.role === "You" ? "message-you" : "message-genie"} key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>)}{cards.length > 0 && <div className="genie-cards">{cards.map(card => <article key={card.dish_id}><strong>{card.name}</strong><span>{card.restaurant_name}</span><span>₹{card.price} · {card.eta_minutes} min</span><span>{card.veg_type} · Spice {card.spice_level}/5 · ★ {card.rating}</span><span>Prep {card.prep_minutes} min · Allergens: {card.allergens?.join(", ") || "None declared"}</span>{card.dish_id && <button onClick={() => void addCard(card.dish_id!).then(()=>setNotice("Added to cart.")).catch(e=>setNotice(String(e)))}>Add to cart</button>}</article>)}</div>}</div>
+  return <section className="genie page"><div className="genie-heading"><div><p className="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p><h1>What are we eating?</h1><p className="muted">Tell me what you are craving and I will find the right fit.</p></div><span className="status-dot">Online</span></div><div className="chat" ref={chatRef}>{messages.length === 0 && <div className="empty-chat"><span className="genie-orb">✦</span><strong>Hi, I’m Genie</strong><span>Try “Find me a light dinner under ₹500”</span></div>}{messages.map((message, index) =>
+    <div key={index}><p className={message.role === "You" ? "message-you" : "message-genie"} key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>{!!message.cards?.length && <div className="genie-cards">{message.cards.map(card => <article key={card.dish_id}><strong>{card.name}</strong><span>{card.restaurant_name}</span><span>₹{card.price} · {card.eta_minutes} min</span><span>{card.veg_type} · Spice {card.spice_level}/5 · ★ {card.rating}</span><span>Prep {card.prep_minutes} min · Allergens: {card.allergens?.join(", ") || "None declared"}</span>{card.dish_id && <button onClick={() => void addCard(card.dish_id!).then(()=>setNotice("Added to cart.")).catch(e=>setNotice(String(e)))}>Add to cart</button>}</article>)}</div>}</div>)}</div>
     {notice && <p className="approval-note" role="status">{notice}</p>}
-    <label>Reply language <select value={languageHint} onChange={event => setLanguageHint(event.target.value as typeof languageHint)}>
+    <label>Reply language <select value={languageHint} onChange={event => {setLanguageHint(event.target.value as typeof languageHint);sessionStorage.setItem("genie-language",event.target.value);}}>
       <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
     </select></label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
@@ -332,7 +346,7 @@ function GeniePage({ token }: { token: string }) {
 }
 
 function OrdersPage({ token }: { token: string }) {
-  const [orders, setOrders] = useState<{order_id: string; order_no: string; status: string; total: number}[]>([]);
+  const [orders, setOrders] = useState<components["schemas"]["OrderView"][]>([]);
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState("");
   useEffect(() => { api<{orders: typeof orders}>("/api/orders", token).then(data => { setOrders(data.orders); setSelected(data.orders[0]?.order_no ?? ""); }).catch(() => setOrders([])); }, [token]);
@@ -349,7 +363,10 @@ function OrdersPage({ token }: { token: string }) {
     }
     void connect(); return () => { stopped = true; };
   }, [selected, token]);
-  return <section><h2>Orders</h2>{!orders.length && <p>Your placed orders appear here after checkout.</p>}{orders.map(order => <article key={order.order_id} onClick={() => setSelected(order.order_no)}><strong>{order.order_no}</strong><p>{status && selected === order.order_no ? status : order.status} · ₹{order.total}</p></article>)}</section>;
+  const [tab,choose]=useState("Active"), [reason,explain]=useState(""), [feedback,msg]=useState("");
+  return <section className="page"><h1>Orders</h1><nav>{["Active","Previous","Cancelled"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>choose(t)}>{t}</button>)}</nav>
+  {orders.filter(o=>tab===(o.status==="CANCELLED"?"Cancelled":o.status==="DELIVERED"?"Previous":"Active")).map(o=><article key={o.order_id}><button onClick={()=>{setSelected(o.order_no);setStatus("");explain("");}}>{o.order_no}</button><h3>{o.restaurant.name}</h3><p>{new Date(o.placed_at).toLocaleString()} · {o.order_no===selected && status || o.status}</p><p>{o.items.map(i=>i.quantity+" × "+i.name).join(", ")} · ₹{o.total}</p>
+  {o.order_no===selected && o.cancellable && <form onSubmit={async e=>{e.preventDefault();try{const updated=await api<typeof o>("/api/orders/"+o.order_id+"/cancel",token,{method:"POST",body:JSON.stringify({reason})});setOrders(rows=>rows.map(row=>row.order_id===o.order_id?updated:row));setStatus("");choose("Cancelled");}catch(e){msg(String(e));}}}><label>Cancellation reason<input required maxLength={300} value={reason} onChange={e=>explain(e.target.value)}/></label><button>Cancel order</button></form>}</article>)}<p role="status">{feedback}</p></section>;
 }
 
 function Workspace() {
@@ -361,6 +378,8 @@ function Workspace() {
   const [error, setError] = useState("");
   const [dark, setDark] = useState(() => localStorage.getItem("twiggy-theme") === "dark");
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; localStorage.setItem("twiggy-theme", dark ? "dark" : "light"); }, [dark]);
+  const [setup,showSetup]=useState(false);
+  useEffect(()=>{let active=true;if(token)api<{profile:{city?:string;diet?:string}}>("/api/me/profile",token).then(r=>{if(active)showSetup(!r.profile.city || !r.profile.diet);}).catch(()=>{});return ()=>{active=false};},[token]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -373,7 +392,7 @@ function Workspace() {
   }
   async function logout() {
     try { await api("/api/auth/logout", token, { method: "POST" }); } finally {
-      try { sessionStorage.removeItem("twiggy-token"); } catch { /* unavailable */ }
+      try { sessionStorage.removeItem("twiggy-token"); sessionStorage.removeItem("genie-thread"); sessionStorage.removeItem("genie-language"); } catch { /* unavailable */ }
       setToken("");
     }
   }
@@ -384,7 +403,7 @@ function Workspace() {
       <label>Password <input type="password" required minLength={signup ? 10 : 1} value={password} onChange={e => setPassword(e.target.value)} />{signup && <small>Use at least 10 characters.</small>}</label>
       <button className="primary">{signup ? "Create account" : "Sign in"}</button><button className="link-button" type="button" onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Already have an account? Sign in" : "New here? Create an account"}</button>
       {error && <p role="alert">{error}</p>}</form> :
-      <Routes><Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
+      setup ? <dialog open aria-label="Set your food preferences"><Preferences token={token} onSaved={()=>showSetup(false)}/></dialog> : <Routes><Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
   </main>;
 }

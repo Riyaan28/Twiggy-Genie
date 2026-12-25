@@ -214,7 +214,9 @@ class OrderService(CartService):
             ),
         )
 
-    async def track(self, caller: CallerContext, key: str, *, cancel: bool = False) -> OrderView:
+    async def track(
+        self, caller: CallerContext, key: str, *, cancel: bool = False, reason: str | None = None
+    ) -> OrderView:
         denied: ErrorCode | None = None
         async with UnitOfWork(self.factory) as uow:
             if cancel:
@@ -240,6 +242,7 @@ class OrderService(CartService):
                         )
                     old = order.status
                     require_transition(old, "CANCELLED")
+                    order.cancellation_reason = reason
                     order.status = "CANCELLED"
                     order.cancelled_at = order.status_changed_at = now
                     uow.session.add(

@@ -19,3 +19,7 @@ article { transition:transform .16s ease,box-shadow .16s ease; }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) { article:hover { transform:scale(1.015); box-shadow:0 8px 24px #43272320; } }
 .page fieldset { margin:1rem 0; border:1px solid var(--border); border-radius:12px; padding:1rem; }
 
+
+.chat { height:clamp(20rem,55vh,36rem); min-height:0; overflow-y:auto; scrollbar-gutter:stable; }
+dialog[open] { position:relative; inset:auto; max-width:min(90vw,32rem); padding:1.5rem; background:var(--surface); color:var(--ink); border:1px solid var(--border); border-radius:16px; }
+

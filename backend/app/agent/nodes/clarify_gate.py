@@ -33,13 +33,18 @@ async def clarify_gate(state: GenieState) -> dict[str, Any]:
         return question("target_item", "Which dish would you like to change?")
     if state.get("sniffed", {}).get("oversized") or (intent.get("quantity") or 0) > 20:
         return question("quantity", "How many portions would you like, up to 20 per dish?")
-    if branch in {"clarify", "recommend", "search_order"} and not (
+    if branch == "clarify" and not (
         intent.get("dish_terms")
         or intent.get("cuisine")
         or intent.get("max_total")
         or intent.get("diet_stated")
     ):
         return question("craving", "What are you in the mood for?")
-    if (state.get("pending_question") or {}).get("slot") == "city" and intent.get("city"):
+    if (state.get("pending_question") or {}).get("slot") in {
+        "city",
+        "craving",
+        "option_choice",
+        "diet",
+    }:
         return {"pending_question": None}
     return {}

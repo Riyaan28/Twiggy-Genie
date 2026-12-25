@@ -7,7 +7,7 @@ from langgraph.runtime import Runtime
 
 from app.agent.deps import Deps
 from app.agent.nodes.clarify_gate import question
-from app.agent.policies.decisions import allowed
+from app.agent.policies.decisions import allowed, stricter
 from app.agent.policies.ranking import matches, score
 from app.agent.state import GenieState
 from app.core.errors import AppError, ErrorCode
@@ -22,7 +22,7 @@ async def preview(
         for item in cart["items"]:
             if not allowed(
                 dishes.get(item["dish_id"], {}),
-                state.get("session_diet"),
+                stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet")),
                 state.get("session_exclusions", set()),
             ):
                 raise AppError(ErrorCode.CONFIRMATION_STALE, details={"session_restriction": True})
@@ -112,7 +112,11 @@ async def candidates(
         for restaurant in restaurants[:3]:
             menu = await deps.tool("get_menu", {"restaurant_id": restaurant["id"]})
             for dish in menu["dishes"]:
-                if not allowed(dish, state.get("session_diet"), exclusions):
+                if not allowed(
+                    dish,
+                    stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet")),
+                    exclusions,
+                ):
                     continue
                 if not matches(dish["name"], [term] if term else []):
                     continue

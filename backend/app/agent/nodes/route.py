@@ -42,4 +42,6 @@ async def route(state: GenieState) -> dict[str, Any]:
         )
         else "browse"
     )
+    if branch == "recommend" or "want to eat" in state.get("text", "").lower():
+        commitment = "browse"
     return {"plan": {"branch": branch, "commitment": commitment}}

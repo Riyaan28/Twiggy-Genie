@@ -129,7 +129,7 @@ async def track(order_id: str, caller: CallerDep, service: Orders) -> OrderView:
 async def cancel(
     order_id: str, caller: CallerDep, service: Orders, body: CancelRequest | None = None
 ) -> OrderView:
-    return await service.track(caller, order_id, cancel=True)
+    return await service.track(caller, order_id, cancel=True, reason=body.reason if body else None)
 
 
 @router.get("/orders/{order_id}/events", response_class=StreamingResponse)

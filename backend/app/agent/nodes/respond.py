@@ -1,12 +1,10 @@
 """Facts-first response with a deterministic fallback."""
 
-import re
 from typing import Any
 
 from langgraph.runtime import Runtime
 
 from app.agent.deps import Deps
-from app.agent.policies.decisions import clean_text
 from app.agent.state import GenieState
 
 
@@ -79,15 +77,59 @@ def template(state: GenieState) -> str:
 
 
 async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
-    deps = runtime.context
-    fallback = template(state)
-    reply_style = state.get("reply_style", "en")
     facts = state.get("facts", {})
-    if not facts and not state.get("preview_card") and not state.get("order_view"):
-        return {"assistant_message": fallback, "cards": []}
-    if facts.get("options") or facts.get("cart") or facts.get("order") or state.get("preview_card"):
+    style = state.get("reply_style", "en")
+
+    def say(en: str, hi: str, mixed: str) -> str:
+        return {"hi_deva": hi, "hi_latn": mixed}.get(style, en)
+
+    fallback = template(state)
+    options = facts.get("options") or facts.get("alternatives") or []
+    if facts.get("no_match"):
+        fallback = say(
+            "No exact match meets your filters.",
+            "आपकी शर्तों के अनुसार कोई सटीक विकल्प नहीं मिला।",
+            "Aapke filters ka exact match nahi mila.",
+        )
+    elif options:
+        fallback = say(
+            "Here are dishes that match your preferences.",
+            "आपकी पसंद के अनुसार ये व्यंजन मिले हैं।",
+            "Aapki pasand ke hisaab se ye dishes mili hain.",
+        )
+    elif style != "en":
+        slot = (state.get("pending_question") or {}).get("slot")
+        if slot == "city":
+            fallback = say("", "किस शहर में खाना ढूँढें?", "Kis city mein khana dhoondhein?")
+        elif slot == "diet":
+            fallback = say(
+                "", "पहले अपनी आहार पसंद सेट करें।", "Pehle apni diet preferences set karein."
+            )
+        elif state.get("error"):
+            fallback = say(
+                "",
+                "यह अनुरोध पूरा नहीं हो सका। अपनी पसंद और कार्ट जाँचें।",
+                "Yeh request poori nahi hui. Apni preferences aur cart check karein.",
+            )
+        elif state.get("order_view"):
+            fallback = say("", "आपके ऑर्डर की स्थिति: ", "Aapke order ka status: ") + str(
+                (state.get("order_view") or {}).get("status", "")
+            )
+        elif state.get("preview_card"):
+            fallback = say(
+                "", "ऑर्डर की समीक्षा करें और पुष्टि करें।", "Order review karke confirm karein."
+            )
+        elif facts.get("cart"):
+            fallback = say("", "आपका कार्ट अपडेट हो गया है।", "Aapka cart update ho gaya.")
+        else:
+            fallback = say(
+                "",
+                "आप किस व्यंजन या ऑर्डर के बारे में पूछना चाहते हैं?",
+                "Kis dish ya order ke baare mein poochna chahenge?",
+            )
+    if options or state.get("preview_card"):
         cards = [state["preview_card"]] if state.get("preview_card") else []
-        if not cards and facts.get("options"):
+        if not cards and options:
             cards = [
                 {
                     **{
@@ -108,51 +150,7 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                     "eta_minutes": option.get("eta_minutes"),
                     "eligible": option.get("eligible", True),
                 }
-                for option in facts["options"][:3]
+                for option in options[:3]
             ]
         return {"assistant_message": fallback, "cards": cards}
-    try:
-        result = await deps.llm.complete(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        "Use only the supplied facts. Never invent numbers or IDs. "
-                        f"Reply exclusively in the requested style: {reply_style}. "
-                        "Keep dish and restaurant names exactly as supplied."
-                    ),
-                },
-                {"role": "user", "content": str(state.get("facts", {}))},
-            ],
-            structured=False,
-        )
-        result = clean_text(result)
-        numbers = re.findall(r"\d+", result)
-        allowed = set(re.findall(r"\d+", str(state.get("facts", {}))))
-        message = (
-            result
-            if all(number in allowed for number in numbers)
-            and names_preserved(result, state.get("facts", {}))
-            and (reply_style == "en" or not result.isascii())
-            else fallback
-        )
-    except Exception:
-        message = fallback
-    cards = [state["preview_card"]] if state.get("preview_card") else []
-    if not cards and facts.get("options"):
-        cards = [
-            {
-                "type": "dish",
-                "dish_id": option.get("id"),
-                "name": option.get("name"),
-                "restaurant_name": option.get("restaurant_name"),
-                "price": option.get("price"),
-                "eta_minutes": option.get("eta_minutes"),
-                "eligible": option.get("eligible", True),
-            }
-            for option in facts["options"][:3]
-        ]
-    return {
-        "assistant_message": message,
-        "cards": cards,
-    }
+    return {"assistant_message": fallback, "cards": []}

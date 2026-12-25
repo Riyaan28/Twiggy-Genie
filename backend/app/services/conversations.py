@@ -88,8 +88,7 @@ class ConversationService:
                 "text": text or "",
                 "meta": {},
             }
-            if language_hint:
-                graph_input["language_hint"] = language_hint
+            graph_input["language_hint"] = language_hint
         result = await self.graph.ainvoke(
             graph_input,
             config={"configurable": {"thread_id": str(conversation_id)}},

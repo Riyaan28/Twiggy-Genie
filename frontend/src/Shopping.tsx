@@ -3,15 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "./services/api";
 import type { components } from "./types/types.gen";
 type S = components["schemas"];
-export function Preferences({token}: {token:string}) {
+export function Preferences({token,onSaved}: {token:string;onSaved?:()=>void}) {
   const [profile,set] = useState<S["ProfileView"] | null>(null);
   const [feedback,msg] = useState("");
   useEffect(()=>{ api<{profile:S["ProfileView"]}>("/api/me/profile",token).then(r=>set(r.profile)).catch(e=>msg(String(e))); },[token]);
   return <section className="page"><h1>Food preferences</h1>{profile && <form onSubmit={async e=>{
     e.preventDefault();
-    try { await api("/api/me/profile",token,{method:"PATCH",body:JSON.stringify({diet:profile.diet,city:profile.city,allergens:profile.allergens})}); msg("Preferences saved."); } catch(e){msg(String(e));}
-  }}><label>City<select value={profile.city || ""} onChange={e=>set({...profile,city:e.target.value as typeof profile.city})}><option disabled value="">Choose city</option>{["Pune","Mumbai","Delhi","Bengaluru","Chennai","Hyderabad"].map(c=><option key={c}>{c}</option>)}</select></label>
-  <label>Diet<select value={profile.diet || ""} onChange={e=>set({...profile,diet:e.target.value as typeof profile.diet})}><option disabled value="">Choose diet</option>{Object.entries({veg:"Vegetarian",nonveg:"Non-vegetarian",eggetarian:"Eggetarian",jain:"Jain"}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+    try { await api("/api/me/profile",token,{method:"PATCH",body:JSON.stringify({diet:profile.diet,city:profile.city,allergens:profile.allergens})}); msg("Preferences saved."); onSaved?.(); } catch(e){msg(String(e));}
+  }}><label>City<select required value={profile.city || ""} onChange={e=>set({...profile,city:e.target.value as typeof profile.city})}><option disabled value="">Choose city</option>{["Pune","Mumbai","Delhi","Bengaluru","Chennai","Hyderabad"].map(c=><option key={c}>{c}</option>)}</select></label>
+  <label>Diet<select required value={profile.diet || ""} onChange={e=>set({...profile,diet:e.target.value as typeof profile.diet})}><option disabled value="">Choose diet</option>{Object.entries({veg:"Vegetarian",nonveg:"Non-vegetarian",eggetarian:"Eggetarian",jain:"Jain"}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
   <fieldset><legend>Allergens to avoid</legend>{["dairy","gluten","soy","peanut","tree_nut","egg","shellfish"].map(a=><label className="check-label" key={a}><input type="checkbox" checked={profile.allergens.includes(a)} onChange={e=>set({...profile,allergens:e.target.checked?[...profile.allergens,a]:profile.allergens.filter(x=>x!==a)})}/>{a.replace("_"," ")}</label>)}</fieldset><button>Save preferences</button></form>}<p role="status">{feedback}</p></section>;
 }
 export function Checkout({token,group}: {token:string;group?:string}) {

@@ -1,6 +1,7 @@
 """Extract an intent with a bounded repair attempt and deterministic overlays."""
 
 import json
+import re
 from typing import Any
 
 from langgraph.runtime import Runtime
@@ -76,12 +77,26 @@ async def understand(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any
         intent = TurnIntent.model_validate({**intent.model_dump(), "city": city})
     if intent.action in {"unclear", "smalltalk"} and intent.max_total:
         intent.action = "recommend"
+    lower = text.casefold()
+    if re.search(r"\b(spicy|teekha)\b|तीखा", lower) and not intent.spice:
+        intent = TurnIntent.model_validate(
+            {**intent.model_dump(), "spice": {"op": "gte", "level": 3}}
+        )
+    if "street food" in lower:
+        intent.cuisine = "Street Food"
+    if "dosa" in lower and not intent.dish_terms:
+        intent.dish_terms = ["dosa"]
+    food_request = re.search(
+        r"\b(hungry|bhuk|bhook|food|dinner|lunch|breakfast|recommend|spicy|dosa)\b|भूख|खाना", lower
+    )
+    if intent.action in {"smalltalk", "unclear", "recommend", "search_order"} and food_request:
+        intent.action = "recommend" if not intent.dish_terms else "search_order"
     extra, _, _ = normalize_allergens(intent.allergens_stated)
     return {
         "intent": intent.model_dump(),
         "session_exclusions": set(extra) | set(observed.get("allergens", [])),
         "session_diet": stricter(
-            profile.get("diet"), state.get("session_diet"), intent.diet_stated, observed.get("diet")
+            state.get("session_diet"), intent.diet_stated, observed.get("diet")
         ),
         "lang": observed.get("language") if observed.get("language") != "en" else intent.language,
         "meta": {

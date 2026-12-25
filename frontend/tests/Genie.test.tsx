@@ -18,6 +18,7 @@ describe("Genie streaming UI", () => {
     });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
+      if(path === "/api/me/profile") return Response.json({profile:{diet:"veg",city:"Pune"}});
       if (path === "/api/conversations") return new Response(JSON.stringify({id: "conv-1"}), {status: 201});
       return new Response(body, {status: 200, headers: {"Content-Type": "text/event-stream"}});
     }));
