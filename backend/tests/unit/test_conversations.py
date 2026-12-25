@@ -38,9 +38,7 @@ class FakeUnitOfWork:
 
 
 async def test_turn_persists_when_graph_gate_is_none(monkeypatch: Any) -> None:
-    conversation = SimpleNamespace(
-        id=uuid4(), user_id=uuid4(), last_turn=0, gate_pending=False
-    )
+    conversation = SimpleNamespace(id=uuid4(), user_id=uuid4(), last_turn=0, gate_pending=False)
 
     class ConversationUnitOfWork(FakeUnitOfWork):
         def __init__(self, factory: object) -> None:

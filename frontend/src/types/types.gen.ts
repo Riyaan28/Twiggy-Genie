@@ -1364,6 +1364,8 @@ export interface components {
             decision?: string | null;
             /** Language Hint */
             language_hint?: string | null;
+            /** Input Mode */
+            input_mode?: string | null;
         };
         /** UserView */
         UserView: {
