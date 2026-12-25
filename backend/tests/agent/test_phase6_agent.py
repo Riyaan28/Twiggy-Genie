@@ -49,9 +49,7 @@ class FakeLoader:
 
 
 class FakeGateway:
-    async def call(
-        self, name: str, args: dict[str, Any], caller: CallerContext
-    ) -> dict[str, Any]:
+    async def call(self, name: str, args: dict[str, Any], caller: CallerContext) -> dict[str, Any]:
         raise AssertionError("Smalltalk should not call tools.")
 
 
@@ -59,9 +57,7 @@ class SearchGateway:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
-    async def call(
-        self, name: str, args: dict[str, Any], caller: CallerContext
-    ) -> dict[str, Any]:
+    async def call(self, name: str, args: dict[str, Any], caller: CallerContext) -> dict[str, Any]:
         self.calls.append((name, args))
         return {"restaurants": []}
 
@@ -95,13 +91,17 @@ async def test_graph_nodes_receive_runtime_dependencies() -> None:
         clock=FakeClock(),
     )
 
-    result = await build_graph().compile().ainvoke(
-        {"conversation_id": str(uuid4()), "user_id": caller.user_id, "text": "Hello"},
-        context=deps,
+    result = (
+        await build_graph()
+        .compile()
+        .ainvoke(
+            {"conversation_id": str(uuid4()), "user_id": caller.user_id, "text": "Hello"},
+            context=deps,
+        )
     )
 
-    assert result["assistant_message"] == "Hello!"
-    assert llm.calls == 2
+    assert result["assistant_message"] == "What would you like to eat?"
+    assert llm.calls == 1
 
 
 async def test_candidates_use_message_city_when_profile_has_none() -> None:

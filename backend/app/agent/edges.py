@@ -56,8 +56,11 @@ def route_after_act(state: GenieState) -> str:
 
 def route_after_gate(state: GenieState) -> str:
     decision = (state.get("gate") or {}).get("decision")
+    gate = state.get("gate") or {}
+    if gate.get("stage") == "ack" and not gate.get("ack_given") and decision in (None, "approve"):
+        return "human_gate"
     if decision == "approve":
-        return "human_gate" if (state.get("gate") or {}).get("stage") == "ack" else "place"
+        return "place"
     if decision == "modify":
         return "understand"
     return "respond"

@@ -18,9 +18,7 @@ async def clarify_gate(state: GenieState) -> dict[str, Any]:
     )
     if writes_cart and profile.get("diet_unset", True):
         return question("diet", "Which diet should I use? Set your diet in your profile first.")
-    if branch in {"recommend", "search_order"} and not (
-        profile.get("city") or intent.get("city")
-    ):
+    if branch in {"recommend", "search_order"} and not (profile.get("city") or intent.get("city")):
         return question("city", "Which city should I search in?")
     if branch == "cancel":
         order_id = state.get("latest_order_id")
@@ -36,7 +34,12 @@ async def clarify_gate(state: GenieState) -> dict[str, Any]:
     if state.get("sniffed", {}).get("oversized") or (intent.get("quantity") or 0) > 20:
         return question("quantity", "How many portions would you like, up to 20 per dish?")
     if branch in {"clarify", "recommend", "search_order"} and not (
-        intent.get("dish_terms") or intent.get("cuisine")
+        intent.get("dish_terms")
+        or intent.get("cuisine")
+        or intent.get("max_total")
+        or intent.get("diet_stated")
     ):
         return question("craving", "What are you in the mood for?")
+    if (state.get("pending_question") or {}).get("slot") == "city" and intent.get("city"):
+        return {"pending_question": None}
     return {}

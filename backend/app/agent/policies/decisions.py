@@ -72,6 +72,7 @@ def sniff(text: str, language_hint: Language | None = None) -> dict[str, Any]:
     budget = re.search(
         r"(?:\bunder|\bbelow|\bupto|\bup to|₹|\brs\.?|\bse kam)\s*([0-9]{1,6})(?![0-9])", lower
     )
+    budget = budget or re.search(r"\b([0-9]{1,6})\s+(?:ke under|ke andar|se kam|tak)\b", lower)
     qty = quantity_word(lower)
     unsupported = re.findall(r"\b(?:without|no|avoid)\s+(onions?|garlic|sugar|oil)\b", lower)
     diet = next(

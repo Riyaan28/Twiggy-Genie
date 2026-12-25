@@ -90,9 +90,6 @@ async def turn(
             interrupt_value = result["__interrupt__"][0].value
             interrupt = json.dumps(interrupt_value)
             yield f"event: interrupt\ndata: {interrupt}\n\n"
-        if result.get("gate"):
-            interrupt = json.dumps({"kind": "approval", "preview": result.get("preview_card")})
-            yield f"event: interrupt\ndata: {interrupt}\n\n"
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")

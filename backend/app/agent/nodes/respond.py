@@ -90,6 +90,16 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         if not cards and facts.get("options"):
             cards = [
                 {
+                    **{
+                        key: option.get(key)
+                        for key in (
+                            "veg_type",
+                            "allergens",
+                            "spice_level",
+                            "rating",
+                            "prep_minutes",
+                        )
+                    },
                     "type": "dish",
                     "dish_id": option.get("id"),
                     "name": option.get("name"),

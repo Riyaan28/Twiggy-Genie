@@ -10,6 +10,7 @@ from app.agent.deps import Deps
 from app.agent.policies.decisions import stricter
 from app.agent.state import GenieState, TurnIntent
 from app.core.allergens import normalize_allergens
+from app.core.constants import CITIES
 from app.core.errors import AppError
 
 
@@ -65,6 +66,16 @@ async def understand(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any
         intent.action = "decline"
     intent.quantity = observed.get("quantity") or intent.quantity
     intent.max_total = observed.get("budget") or intent.max_total
+    # A city-only answer completes the pending search and retains its constraints.
+    previous = state.get("intent", {})
+
+    city = next((c for c in CITIES if c.casefold() in text.casefold()), None)
+    if city and (state.get("pending_question") or {}).get("slot") == "city":
+        intent = TurnIntent.model_validate({**previous, "city": city})
+    elif city:
+        intent = TurnIntent.model_validate({**intent.model_dump(), "city": city})
+    if intent.action in {"unclear", "smalltalk"} and intent.max_total:
+        intent.action = "recommend"
     extra, _, _ = normalize_allergens(intent.allergens_stated)
     return {
         "intent": intent.model_dump(),
