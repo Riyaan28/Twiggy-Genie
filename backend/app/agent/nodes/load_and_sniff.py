@@ -15,6 +15,8 @@ async def load_and_sniff(state: GenieState, runtime: Runtime[Deps]) -> dict[str,
     text = clean_text(state.get("text", ""))
     language_hint = state.get("language_hint")
     observed = sniff(text, language_hint)
+    if state.get("input_mode") == "voice":
+        observed["approval"] = "modify"
     context = await deps.loader.load(deps.caller)
     return {
         **context,
@@ -40,5 +42,10 @@ async def load_and_sniff(state: GenieState, runtime: Runtime[Deps]) -> dict[str,
         "order_view": None,
         "assistant_message": "",
         "cards": [],
-        "meta": {"llm_calls": 0, "tool_calls": 0, "node_trace": []},
+        "meta": {
+            "llm_calls": 0,
+            "tool_calls": 0,
+            "node_trace": [],
+            "input_mode": state.get("input_mode", "text"),
+        },
     }

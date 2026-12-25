@@ -189,7 +189,21 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
             script_matches = not expected_script or any(
                 "\u0900" <= char <= "\u097f" for char in phrased
             )
-            if phrased.strip() and script_matches and names_preserved(phrased, facts):
+            import re
+
+            forbidden = re.search(
+                r"(?i)\b(?:cnf_|tg_|confirmation|pre-approved|address|https?://)",
+                phrased,
+            )
+            allowed_numbers = set(re.findall(r"\d+(?:\.\d+)?", str(facts)))
+            new_numbers = set(re.findall(r"\d+(?:\.\d+)?", phrased)) - allowed_numbers
+            if (
+                phrased.strip()
+                and script_matches
+                and names_preserved(phrased, facts)
+                and not forbidden
+                and not new_numbers
+            ):
                 fallback = phrased.strip()[:1200]
         except Exception as error:
             from app.core.logging import get_logger

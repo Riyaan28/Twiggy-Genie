@@ -234,14 +234,30 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         "unsupported"
     )
     if unsupported:
-        return {"facts": {"unverifiable": True}, "pending_question": None}
+        return {
+            "facts": {
+                "unverifiable": True,
+                "question": "I cannot verify that this menu excludes "
+                + ", ".join(unsupported)
+                + ". Please choose a dish with verified ingredients.",
+            },
+            "pending_question": None,
+        }
     if branch == "checkout":
         return await preview(state, deps, cart, cap)
     if branch == "new_cart_ok":
         target, quantity, cap = pending["target"], pending["quantity"], pending.get("cap")
     elif branch == "cart_edit":
         if intent.get("action") == "replace_item":
-            return question("target_item", "Which exact dish should replace the current choice?")
+            options = await candidates(state, deps)
+            return {
+                "facts": {
+                    "question": "Choose a replacement dish before I change your cart.",
+                    "options": options,
+                },
+                "candidates": options,
+                "pending_question": {"slot": "replacement_choice"},
+            }
         target = selection(state)
         if target is None:
             raise AppError(ErrorCode.UNRESOLVED_REFERENCE)
@@ -272,11 +288,16 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                 options = await candidates(state, deps)
         if not options:
             if intent.get("restaurant_ref"):
-                return question(
-                    "restaurant_choice",
-                    "I couldn't find that restaurant with these filters. "
-                    "Which restaurant should I check?",
-                )
+                nearby = await candidates(state, deps, alternatives=True)
+                return {
+                    "facts": {
+                        "question": "That restaurant has no matching dishes. "
+                        "Here are eligible alternatives nearby.",
+                        "options": nearby,
+                    },
+                    "candidates": nearby,
+                    "pending_question": None,
+                }
             nearby = await candidates(state, deps, alternatives=True)
             return {
                 "facts": {"no_match": True, "alternatives": nearby},

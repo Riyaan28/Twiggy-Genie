@@ -55,6 +55,7 @@ from app.services.conversations import ConversationService
 from app.services.groups import GroupService
 from app.services.orders import OrderService
 from app.services.profile import ProfileService
+from app.services.suggestions import SuggestionService
 from app.services.token_service import TokenService
 from app.services.tool_audit import ToolAuditService
 
@@ -87,6 +88,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
             + genie_specs(
                 CatalogService(factory, cfg, clock),
                 GroupService(factory, cfg, clock),
+                SuggestionService(factory, clock),
             ),
             ToolAuditService(factory),
         )
@@ -120,6 +122,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                         application.state.tool_gateway,
                         LlmRouter(cfg, llm_client),
                         SystemClock(),
+                        ToolAuditService(factory),
                     ),
                 )
                 yield

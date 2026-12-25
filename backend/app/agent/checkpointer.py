@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Any
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -11,6 +12,8 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy.engine import make_url
+
+from app.core.clock import SystemClock
 
 
 @asynccontextmanager
@@ -27,4 +30,12 @@ async def open_checkpointer(database_url: str) -> AsyncIterator[AsyncPostgresSav
     async with pool:
         saver = AsyncPostgresSaver(pool)
         await saver.setup()
+        async with pool.connection() as connection:
+            rows = await connection.execute(
+                "SELECT id FROM conversations WHERE updated_at < %s",
+                (SystemClock().now() - timedelta(days=7),),
+            )
+            expired = [str(row["id"]) for row in await rows.fetchall()]
+        for thread_id in expired:
+            await saver.adelete_thread(thread_id)
         yield saver

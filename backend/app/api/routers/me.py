@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import delete
 
 from app.api.deps import AuthDep, CallerDep, ProfileDep
+from app.db.engine import get_session_factory
+from app.db.uow import UnitOfWork
+from app.models.agent import UserPreference
 from app.schemas.auth import (
     MeResponse,
     PersonalTokenCreated,
@@ -17,6 +21,15 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/me", tags=["me"])
+
+
+@router.delete("/preferences", status_code=204)
+async def clear_preferences(caller: CallerDep, request: Request) -> Response:
+    async with UnitOfWork(get_session_factory(request.app.state.settings)) as uow:
+        await uow.session.execute(
+            delete(UserPreference).where(UserPreference.user_id == UUID(caller.user_id))
+        )
+    return Response(status_code=204)
 
 
 @router.get("", response_model=MeResponse)

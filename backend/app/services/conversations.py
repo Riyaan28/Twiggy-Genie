@@ -89,6 +89,7 @@ class ConversationService:
                 "meta": {},
             }
             graph_input["language_hint"] = language_hint
+            graph_input["input_mode"] = input_mode or "text"
         result = await self.graph.ainvoke(
             graph_input,
             config={"configurable": {"thread_id": str(conversation_id)}},
@@ -106,6 +107,7 @@ class ConversationService:
                     meta={
                         "language": result.get("lang", "en"),
                         "reply_style": result.get("reply_style", "en"),
+                        "input_mode": input_mode or "text",
                     },
                 )
             )

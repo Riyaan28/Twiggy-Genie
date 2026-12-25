@@ -24,6 +24,7 @@ from app.schemas.mcp import (
 )
 from app.services.catalogue import CatalogService
 from app.services.groups import GroupService
+from app.services.suggestions import SuggestionService
 
 
 class GroupLink(Contract):
@@ -63,10 +64,16 @@ class UsualOrders(Contract):
     usual_orders: list[UsualOrder] = Field(default_factory=list)
 
 
-def genie_specs(catalog: CatalogService, groups: GroupService) -> list[ToolSpec]:
+def genie_specs(
+    catalog: CatalogService, groups: GroupService, suggestions: SuggestionService
+) -> list[ToolSpec]:
     async def recommend(caller: CallerContext, data: SearchInput) -> DishSearchView:
         result = await catalog.search(caller, data.model_dump(exclude_none=True))
         dishes = [d for r in result.restaurants for d in r.matching_dishes if d.eligible]
+        if not data.dish_query and not data.cuisine:
+            context = await suggestions.suggest(caller, limit=12)
+            order = {item["dish"]["id"]: index for index, item in enumerate(context["items"])}
+            dishes.sort(key=lambda dish: (order.get(dish.id, 12), dish.id))
         return DishSearchView(dishes=dishes[:12], warnings=result.warnings)
 
     async def usual(caller: CallerContext, data: Empty) -> UsualOrders:

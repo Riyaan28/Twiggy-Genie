@@ -118,3 +118,8 @@ async def events(token: Token, request: Request) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/g/{token}/menu")
+async def guest_menu(token: Token, request: Request) -> dict[str, object]:
+    return await service(request).public_menu(token)

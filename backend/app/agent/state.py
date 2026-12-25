@@ -95,6 +95,8 @@ class GenieState(TypedDict, total=False):
     lang: Language
     reply_style: ReplyStyle
     language_hint: Language | None
+    input_mode: Literal["text", "voice"]
+    transcript_confidence: float | None
     text: str
     sniffed: dict[str, Any]
     intent: dict[str, Any]

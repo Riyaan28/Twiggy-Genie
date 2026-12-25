@@ -8,12 +8,45 @@ type Restaurant = components["schemas"]["RestaurantView"];
 type Menu = components["schemas"]["MenuView"];
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
+function GuestGroup() {
+  const { invite = "" } = useParams();
+  const [name, setName] = useState("");
+  const [diet, setDiet] = useState("");
+  const [allergens, setAllergens] = useState("");
+  const [secret, setSecret] = useState(() => sessionStorage.getItem("group:" + invite) || "");
+  const [status, setStatus] = useState<{status:string; total:number; participants:string[]; item_count:number} | null>(null);
+  const [dishes, setDishes] = useState<{id:string; name:string; price:number; allergens:string[]; veg_type:string}[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<{dishes:typeof dishes}>("/api/g/"+invite+"/menu","").then(data=>setDishes(data.dishes)).catch(cause=>setError(String(cause)));
+    const events = new EventSource("/api/g/" + encodeURIComponent(invite) + "/events");
+    events.addEventListener("group_status", event => setStatus(JSON.parse((event as MessageEvent).data)));
+    events.onerror = () => setError("Group updates are temporarily unavailable.");
+    return () => events.close();
+  }, [invite]);
+  async function join() {
+    try {
+      const joined = await api<{participant_secret:string}>("/api/g/"+invite+"/join","",{method:"POST",body:JSON.stringify({display_name:name,diet:diet||null,allergens:allergens.split(",").map(x=>x.trim()).filter(Boolean)})});
+      sessionStorage.setItem("group:"+invite,joined.participant_secret);
+      setSecret(joined.participant_secret);
+      setError("");
+    } catch (cause) { setError(String(cause)); }
+  }
+  return <section className="page"><h1>Join a group order</h1><p>{status?.status} · {status?.participants.join(", ") || "No guests yet"} · {status?.item_count || 0} items · ₹{status?.total || 0}</p>{!secret ? <div><label>Your name<input value={name} onChange={e=>setName(e.target.value)} /></label><label>Diet<select value={diet} onChange={e=>setDiet(e.target.value)}><option value="">No preference</option><option value="veg">Vegetarian</option><option value="egg">Egg</option><option value="nonveg">Non vegetarian</option></select></label><label>Allergens, comma separated<input value={allergens} onChange={e=>setAllergens(e.target.value)} /></label><button disabled={!name.trim()} onClick={()=>void join()}>Join order</button></div> : <div className="cards">{dishes.map(dish=><article key={dish.id}><h3>{dish.name}</h3><p>₹{dish.price} · {dish.veg_type}</p><p>{dish.allergens.join(", ") || "No declared allergens"}</p><button disabled={status?.status!=="OPEN"} onClick={()=>void api("/api/g/"+invite+"/items","",{method:"POST",headers:{"X-Participant-Secret":secret},body:JSON.stringify({dish_id:dish.id,quantity:1})}).then(()=>setError("")).catch(cause=>setError(String(cause)))}>Add to group</button></article>)}</div>}<p role="alert">{error}</p></section>;
+}
+
+function GroupHost({token, id}: {token:string; id:string}) {
+  const [group,setGroup]=useState<components["schemas"]["GroupView"]|null>(null);
+  useEffect(()=>{const refresh=()=>void api<components["schemas"]["GroupView"]>("/api/groups/"+id,token).then(setGroup);refresh();const timer=setInterval(refresh,5000);return ()=>clearInterval(timer);},[id,token]);
+  return <section><h3>Group order</h3><p>{group?.status} · {group?.participants.length || 0} participants · ₹{group?.total || 0}</p>{group?.participants.map(person=><article key={person.participant_id}><h4>{person.display_name} {person.checked ? "✓" : ""}</h4>{person.items.map(item=><p key={item.dish_id}>{item.name} · {item.quantity} × ₹{item.unit_price}</p>)}<strong>₹{person.subtotal}</strong></article>)}</section>;
+}
+
 function Suggestions({ token }: { token: string }) {
   const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {id:string; name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
   useEffect(() => { api<typeof data>("/api/suggestions?limit=3", token).then(setData).catch(() => setData(null)); }, [token]);
   const [feedback,msg] = useState("");
-  if (!data?.items?.length) return null;
-  return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : ""}</p><div className="cards">{data.items.map(item =>
+  if (!data) return null;
+  return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : " · Weather unavailable"}</p>{!data.items.length && <p>Nothing open matches your dietary profile right now.</p>}<div className="cards">{data.items.map(item =>
     <article key={item.dish.id}><Link to={"/restaurants/"+item.restaurant.id}>{item.dish.name}</Link><p>{item.restaurant.name} · ₹{item.dish.price}</p><button onClick={()=>void api("/api/cart/items",token,{method:"POST",body:JSON.stringify({dish_id:item.dish.id,quantity:1})}).then(()=>msg(item.dish.name+" added to cart.")).catch(e=>msg(String(e)))}>Add to cart</button></article>)}</div><p role="status">{feedback}</p></section>;
 }
 
@@ -118,7 +151,7 @@ function MenuPage({ token }: { token: string }) {
   }, new Map<string, typeof menu.dishes>()).values()) : [];
   return <section><Link to="/restaurants">Back to restaurants</Link>{error && <p role="alert">{error}</p>}
     {!participant && <button onClick={()=>void groupAction()}>{invite?"Join group order":"Order with friends"}</button>}
-    {host && <><label>Share this restaurant link<input readOnly value={location.origin+location.pathname+"#"+invite} onFocus={e=>e.target.select()}/></label><Checkout token={token} group={host}/></>}
+    {host && <><label>Share this group link<input readOnly value={location.origin+"/group/"+invite} onFocus={e=>e.target.select()}/></label><GroupHost token={token} id={host}/><Checkout token={token} group={host}/></>}
     <label>Find dish <input value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
     <label className="check-label"><input type="checkbox" checked={eligibleOnly} onChange={e => setEligibleOnly(e.target.checked)} /> Show only dishes that match my dietary preferences</label>
     {menu && <><h2>{menu.restaurant.name}</h2>{cartMessage && <p className="cart-feedback" role="status">{cartMessage}</p>}<div className="cards">{groupedDishes.map(group => { const d = group[0]; return (
@@ -141,6 +174,10 @@ function GeniePage({ token }: { token: string }) {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [inputMode, setInputMode] = useState<"text" | "voice">("text");
+  const [voiceDisclosure, setVoiceDisclosure] = useState(() => localStorage.getItem("voice-disclosure") === "shown");
+  const [speakReplies, setSpeakReplies] = useState(false);
+  const [highValue, setHighValue] = useState(false);
+  const [requiresHighValue, setRequiresHighValue] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{const box=chatRef.current;if(box)box.scrollTop=box.scrollHeight;},[messages]);
   useEffect(()=>{
@@ -167,6 +204,12 @@ function GeniePage({ token }: { token: string }) {
     };
   }, []);
   function listen() {
+    if (!voiceDisclosure) {
+      setVoiceDisclosure(true);
+      localStorage.setItem("voice-disclosure", "shown");
+      setVoiceError("Voice recognition may use your browser's speech service. Review the transcript before sending.");
+      return;
+    }
     const activeRecognition = recognitionRef.current;
     if (activeRecognition) {
       shouldListenRef.current = false;
@@ -313,8 +356,13 @@ function GeniePage({ token }: { token: string }) {
           if (!data) continue;
           const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: DishCard[]};
           if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
+          if (payload.text && speakReplies && "speechSynthesis" in window) {
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.text));
+          }
           if (payload.preview) {
             const total = payload.preview.total ?? "";
+            setRequiresHighValue(Number(total) > 2000);
+            setHighValue(false);
             setMessages(current => [...current, {role: "Preview", content: `Total ₹${total}. Approve?`}]);
           }
           if (payload.cards) setMessages(rows=>rows.map((m,i)=>i===rows.length-1?{...m,cards:payload.cards?.filter(c=>c.dish_id)}:m));
@@ -339,10 +387,11 @@ function GeniePage({ token }: { token: string }) {
     <label>Reply language <select value={languageHint} onChange={event => {setLanguageHint(event.target.value as typeof languageHint);sessionStorage.setItem("genie-language",event.target.value);}}>
       <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
     </select></label>
+    <label><input type="checkbox" checked={speakReplies} onChange={event=>setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
         placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}<button disabled={busy || !text.trim()}>Send</button>
-    </form>{voiceError && <p role="alert">{voiceError}</p>}<div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span><button onClick={() => void send("approve")} disabled={busy}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
+    </form>{voiceError && <p role="alert">{voiceError}</p>}<div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span>{requiresHighValue && <label><input type="checkbox" checked={highValue} onChange={event=>setHighValue(event.target.checked)} /> I acknowledge this order exceeds ₹2,000</label>}<button onClick={() => void send("approve")} disabled={busy || (requiresHighValue && !highValue)}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
 }
 
 function OrdersPage({ token }: { token: string }) {
@@ -408,5 +457,5 @@ function Workspace() {
   </main>;
 }
 
-export function App() { return <BrowserRouter><Workspace /></BrowserRouter>; }
+export function App() { return <BrowserRouter><Routes><Route path="/group/:invite" element={<GuestGroup />} /><Route path="*" element={<Workspace />} /></Routes></BrowserRouter>; }
 

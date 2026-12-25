@@ -575,13 +575,46 @@ class GroupService:
             if group.order_id:
                 order = await session.get(Order, group.order_id)
                 order_status = order.status if order else None
+            lines = list(
+                (
+                    await session.scalars(select(GroupItem).where(GroupItem.group_id == group.id))
+                ).all()
+            )
             return {
                 "group_id": str(group.id),
+                "restaurant_id": group.restaurant_id,
                 "status": group.status,
                 "order_status": order_status,
                 "participants": participants,
+                "participant_count": len(participants),
+                "item_count": sum(item.quantity for item in lines),
+                "total": sum(item.quantity * item.unit_price for item in lines),
                 "version": group.version,
                 "expires_at": group.expires_at.isoformat(),
+            }
+
+    async def public_menu(self, token: str) -> dict[str, object]:
+        async with self.factory() as session:
+            group = await self._group(session, token)
+            dishes = list(
+                (
+                    await session.scalars(
+                        select(Dish).where(Dish.restaurant_id == group.restaurant_id)
+                    )
+                ).all()
+            )
+            return {
+                "restaurant_id": group.restaurant_id,
+                "dishes": [
+                    {
+                        "id": dish.id,
+                        "name": dish.name,
+                        "price": dish.price,
+                        "allergens": dish.allergens_raw,
+                        "veg_type": dish.veg_type,
+                    }
+                    for dish in dishes
+                ],
             }
 
     async def summary(self, caller: CallerContext, group_id: UUID) -> GroupView:

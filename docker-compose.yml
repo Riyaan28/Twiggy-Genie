@@ -20,7 +20,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"
     env_file:
       - path: .env
         required: false
@@ -29,7 +29,7 @@ services:
       DATABASE_URL: postgresql+psycopg://twiggy:twiggy@db:5432/twiggy
       TOKEN_PEPPER: ${TOKEN_PEPPER:-}
       ALLOWED_ORIGINS: http://localhost:5173,http://localhost:8000
-      PUBLIC_BASE_URL: http://localhost:8000
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       DATASET_DIR: /app/data/twiggy_genie_v1
       SEED_ON_START: ${SEED_ON_START:-checksum}
       ENABLE_TEST_HOOKS: "false"
