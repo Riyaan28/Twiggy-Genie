@@ -21,16 +21,18 @@ async def place(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
             }
         }
     try:
-        order = await deps.tool(
-            "place_order",
-            {
-                "confirmation_id": confirmation_id,
-                "high_value_ack": bool(gate.get("ack_given")),
-            },
-        )
+        args = {
+            "confirmation_id": confirmation_id,
+            "high_value_ack": bool(gate.get("ack_given")),
+        }
+        group_id = state.get("group_id")
+        if group_id:
+            args["group_id"] = group_id
+        order = await deps.tool("place_group_order" if group_id else "place_order", args)
         return {
             "order_view": order,
             "confirmation_id": None,
+            "group_id": None,
             "preview_card": None,
             "gate": None,
             "facts": {"order": order},

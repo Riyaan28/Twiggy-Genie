@@ -71,6 +71,15 @@ def template(state: GenieState) -> str:
             if style != "en"
             else "I found a few options that fit your preferences."
         )
+    if facts.get("group_link"):
+        link = facts["group_link"]
+        return (
+            f"Group created. Share {link['join_url']} with your friends. "
+            f"Group ID: {link['group_id']}."
+        )
+    if facts.get("group"):
+        group = facts["group"]
+        return f"Group {group['group_id']} is {group['status']}. Total: ₹{group['total']}."
     if facts.get("cart"):
         return "Aapka cart update ho gaya." if style != "en" else "Your cart has been updated."
     return "Aap kya khana chahenge?" if style != "en" else "What would you like to eat?"
@@ -152,5 +161,40 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                 }
                 for option in options[:3]
             ]
-        return {"assistant_message": fallback, "cards": cards}
-    return {"assistant_message": fallback, "cards": []}
+    else:
+        cards = []
+    if (facts or state.get("preview_card") or state.get("order_view")) and not (
+        facts.get("group_link") or facts.get("group")
+    ):
+        try:
+            phrased = await runtime.context.llm.complete(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Phrase the supplied food-assistant response naturally "
+                            "in the requested language. "
+                            "Keep facts, dishes, prices, actions, and safety claims unchanged. "
+                            "Return only the phrased response."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Language style: {style}. Grounded response: {fallback}",
+                    },
+                ],
+                structured=False,
+            )
+            expected_script = style == "hi_deva"
+            script_matches = not expected_script or any(
+                "\u0900" <= char <= "\u097f" for char in phrased
+            )
+            if phrased.strip() and script_matches and names_preserved(phrased, facts):
+                fallback = phrased.strip()[:1200]
+        except Exception as error:
+            from app.core.logging import get_logger
+
+            get_logger(__name__).warning(
+                "response_phrasing_unavailable", error_type=type(error).__name__
+            )
+    return {"assistant_message": fallback, "cards": cards}

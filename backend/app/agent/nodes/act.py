@@ -169,7 +169,67 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         )
         return {"order_view": order, "facts": {"order": order}, "pending_question": None}
     if branch == "group":
-        raise AppError(ErrorCode.GATEWAY_DEGRADED)
+        group_match = re.search(
+            r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b",
+            state.get("text", ""),
+        )
+        if group_match:
+            summary = await deps.tool("get_group_summary", {"group_id": group_match[0]})
+            if re.search(r"\b(preview|checkout|place)\b", state.get("text", ""), re.I):
+                result = await deps.tool(
+                    "preview_group_order",
+                    {"group_id": group_match[0], "expected_version": summary["version"]},
+                )
+                card = {key: value for key, value in result.items() if key != "confirmation_id"}
+                return {
+                    "group_id": group_match[0],
+                    "preview_card": card,
+                    "confirmation_id": result["confirmation_id"],
+                    "gate": {
+                        "pending": True,
+                        "stage": "approval",
+                        "ack_given": False,
+                        "expires_at": result["expires_at"],
+                        "requires_high_value_ack": result["requires_high_value_ack"],
+                    },
+                    "facts": {"group": summary},
+                }
+            return {"facts": {"group": summary}}
+        restaurant_match = re.search(r"\bR[0-9]{3}\b", state.get("text", ""), re.I)
+        restaurant_id = restaurant_match[0].upper() if restaurant_match else None
+        if not restaurant_id and intent.get("restaurant_ref"):
+            search = await deps.tool(
+                "search_restaurants",
+                {"city": intent.get("city") or state.get("profile_view", {}).get("city")},
+            )
+            restaurants = [
+                row
+                for row in search["restaurants"]
+                if row["name"].casefold() == intent["restaurant_ref"].casefold()
+            ]
+            if len(restaurants) == 1:
+                restaurant_id = restaurants[0]["id"]
+        if restaurant_id:
+            group = await deps.tool(
+                "create_group_order",
+                {"restaurant_id": restaurant_id, "budget_cap_total": cap}
+                if cap
+                else {"restaurant_id": restaurant_id},
+            )
+            return {
+                "group_id": group["group_id"],
+                "facts": {
+                    "group_link": {"group_id": group["group_id"], "join_url": group["join_url"]}
+                },
+            }
+        result = await deps.tool(
+            "get_recommendations",
+            {"city": intent.get("city") or state.get("profile_view", {}).get("city"), "limit": 10},
+        )
+        options = [dish for dish in result.get("dishes", []) if dish.get("eligible")]
+        if not options:
+            return {"facts": {"no_match": True, "options": []}, "candidates": []}
+        return {"facts": {"options": options}, "candidates": options}
     unsupported = intent.get("unsupported_exclusions", []) or state.get("sniffed", {}).get(
         "unsupported"
     )
@@ -197,7 +257,19 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         else:
             if len(intent.get("dish_terms", [])) > 1 and plan.get("commitment") == "order":
                 return question("dish", "Which dish should I add first?")
-            options = await candidates(state, deps)
+            if branch == "recommend":
+                recommendation_args: dict[str, Any] = {"limit": 10}
+                for source, target_key in (
+                    ("city", "city"),
+                    ("max_total", "max_price"),
+                    ("cuisine", "cuisine"),
+                ):
+                    if intent.get(source):
+                        recommendation_args[target_key] = intent[source]
+                recommended = await deps.tool("get_recommendations", recommendation_args)
+                options = [dish for dish in recommended.get("dishes", []) if dish.get("eligible")]
+            else:
+                options = await candidates(state, deps)
         if not options:
             if intent.get("restaurant_ref"):
                 return question(

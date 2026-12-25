@@ -192,6 +192,25 @@ async def test_screenshot_requests_produce_hindi_cards(message: str) -> None:
             if name == "search_restaurants":
                 assert args["city"] == "Mumbai"
                 return {"restaurants": [{"id": "R001", "name": "Test kitchen"}]}
+            if name == "get_recommendations":
+                if args.get("city"):
+                    assert args["city"] == "Mumbai"
+                return {
+                    "dishes": [
+                        {
+                            "id": "D0001",
+                            "restaurant_id": "R001",
+                            "name": "Dosa",
+                            "price": 150,
+                            "eta_minutes": 20,
+                            "rating": 4.5,
+                            "spice_level": 3,
+                            "veg_type": "veg",
+                            "allergens": [],
+                            "eligible": True,
+                        }
+                    ]
+                }
             assert name == "get_menu"
             return {
                 "dishes": [

@@ -85,3 +85,7 @@ class GroupPreviewInput(GroupInput, PreviewRequest):
 
 class GroupPreviewResult(PreviewView):
     group_id: UUID
+
+
+class PlaceGroupInput(PlaceInput, GroupInput):
+    pass

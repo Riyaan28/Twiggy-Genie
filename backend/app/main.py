@@ -52,6 +52,7 @@ from app.services.catalogue import CatalogService
 from app.services.confirmation import ConfirmationService
 from app.services.context_loader import ContextLoader
 from app.services.conversations import ConversationService
+from app.services.groups import GroupService
 from app.services.orders import OrderService
 from app.services.profile import ProfileService
 from app.services.token_service import TokenService
@@ -83,7 +84,10 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                 ConfirmationService(factory, cfg, clock),
                 OrderService(factory, cfg, clock),
             )
-            + genie_specs(),
+            + genie_specs(
+                CatalogService(factory, cfg, clock),
+                GroupService(factory, cfg, clock),
+            ),
             ToolAuditService(factory),
         )
         sdk = build_public_server(

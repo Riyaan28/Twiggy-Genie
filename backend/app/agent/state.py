@@ -107,6 +107,7 @@ class GenieState(TypedDict, total=False):
     cart_view: dict[str, Any]
     preview_card: dict[str, Any] | None
     confirmation_id: str | None
+    group_id: str | None
     gate: dict[str, Any] | None
     pending_question: dict[str, Any] | None
     order_view: dict[str, Any] | None

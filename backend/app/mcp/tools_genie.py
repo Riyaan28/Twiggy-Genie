@@ -4,27 +4,33 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import Field
+from sqlalchemy import select
 
 from app.core.context import CallerContext
-from app.core.errors import AppError, ErrorCode
 from app.mcp.registry import ToolSpec
+from app.models.commerce import Order, OrderItem
 from app.schemas.auth import Contract
 from app.schemas.catalogue import DishSearchView, DishView
-from app.schemas.commerce import OrderLine, RestaurantRef
+from app.schemas.commerce import OrderLine, OrderView, RestaurantRef
+from app.schemas.groups import GroupCreate, GroupPreviewRequest
 from app.schemas.mcp import (
     CreateGroupInput,
     Empty,
     GroupInput,
     GroupPreviewInput,
     GroupPreviewResult,
+    PlaceGroupInput,
     SearchInput,
 )
+from app.services.catalogue import CatalogService
+from app.services.groups import GroupService
 
 
 class GroupLink(Contract):
     group_id: UUID
     join_url: str
     expires_at: datetime
+    participant_secret: str
 
 
 class GroupParticipant(Contract):
@@ -57,18 +63,73 @@ class UsualOrders(Contract):
     usual_orders: list[UsualOrder] = Field(default_factory=list)
 
 
-async def deferred(caller: CallerContext, data: Contract) -> Contract:
-    raise AppError(ErrorCode.GATEWAY_DEGRADED, details={"feature_available": False})
+def genie_specs(catalog: CatalogService, groups: GroupService) -> list[ToolSpec]:
+    async def recommend(caller: CallerContext, data: SearchInput) -> DishSearchView:
+        result = await catalog.search(caller, data.model_dump(exclude_none=True))
+        dishes = [d for r in result.restaurants for d in r.matching_dishes if d.eligible]
+        return DishSearchView(dishes=dishes[:12], warnings=result.warnings)
 
+    async def usual(caller: CallerContext, data: Empty) -> UsualOrders:
+        async with groups.factory() as session:
+            orders = list(
+                (
+                    await session.scalars(
+                        select(Order)
+                        .where(Order.user_id == UUID(caller.user_id), Order.status != "CANCELLED")
+                        .order_by(Order.placed_at.desc())
+                        .limit(3)
+                    )
+                ).all()
+            )
+            result = []
+            for order in orders:
+                items = list(
+                    (
+                        await session.scalars(
+                            select(OrderItem).where(OrderItem.order_id == order.id)
+                        )
+                    ).all()
+                )
+                menu = await catalog.detail(caller, order.restaurant_id)
+                eligible = {d.id: d for d in menu.dishes if d.eligible}
+                dishes = [eligible[item.dish_id] for item in items if item.dish_id in eligible]
+                if dishes:
+                    result.append(UsualOrder(restaurant_id=order.restaurant_id, dishes=dishes))
+            return UsualOrders(usual_orders=result)
 
-def genie_specs() -> list[ToolSpec]:
+    async def create(caller: CallerContext, data: CreateGroupInput) -> GroupLink:
+        value = await groups.create(caller, GroupCreate(**data.model_dump()))
+        return GroupLink(
+            group_id=value.group_id,
+            join_url=value.join_url,
+            expires_at=value.expires_at,
+            participant_secret=value.participant_secret,
+        )
+
+    async def summary(caller: CallerContext, data: GroupInput) -> GroupView:
+        return GroupView.model_validate(await groups.summary(caller, data.group_id))
+
+    async def preview(caller: CallerContext, data: GroupPreviewInput) -> GroupPreviewResult:
+        return GroupPreviewResult.model_validate(
+            await groups.preview(
+                caller,
+                data.group_id,
+                GroupPreviewRequest(
+                    expected_version=data.expected_version, budget_cap=data.budget_cap
+                ),
+            )
+        )
+
+    async def place(caller: CallerContext, data: PlaceGroupInput) -> OrderView:
+        return await groups.place(caller, data.group_id, data.confirmation_id, data.high_value_ack)
+
     return [
         ToolSpec(
             "get_recommendations",
             "Get contextual recommendations for the signed-in user.",
             SearchInput,
             DishSearchView,
-            deferred,
+            recommend,
             public=False,
             readonly=True,
             idempotent=True,
@@ -78,7 +139,7 @@ def genie_specs() -> list[ToolSpec]:
             "Get the signed-in user's usual eligible dish sets.",
             Empty,
             UsualOrders,
-            deferred,
+            usual,
             public=False,
             readonly=True,
             idempotent=True,
@@ -88,7 +149,7 @@ def genie_specs() -> list[ToolSpec]:
             "Create a group order and return its invitation link.",
             CreateGroupInput,
             GroupLink,
-            deferred,
+            create,
             public=False,
         ),
         ToolSpec(
@@ -96,7 +157,7 @@ def genie_specs() -> list[ToolSpec]:
             "Get the current summary of an owned group order.",
             GroupInput,
             GroupView,
-            deferred,
+            summary,
             public=False,
             readonly=True,
             idempotent=True,
@@ -106,7 +167,16 @@ def genie_specs() -> list[ToolSpec]:
             "Validate and preview an owned group order.",
             GroupPreviewInput,
             GroupPreviewResult,
-            deferred,
+            preview,
             public=False,
+        ),
+        ToolSpec(
+            "place_group_order",
+            "Place an owned group order after explicit preview approval.",
+            PlaceGroupInput,
+            OrderView,
+            place,
+            public=False,
+            destructive=True,
         ),
     ]
