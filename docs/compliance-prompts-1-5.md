@@ -1,18 +1,20 @@
 # SRS compliance review
 
-This is an interim review. Passing existing tests does not establish complete compliance with Chapters 16–36. Live browser, provider, and database acceptance checks listed below remain outstanding.
+This review records implemented changes and their verification. Passing existing tests does not establish complete compliance with Chapters 16–36. Live browser and provider acceptance checks listed below remain outstanding.
+
+GitHub Actions run 51996432637 passed for commit a5927ef. It ran the full backend suite against PostgreSQL, frontend tests/lint/build, type checks, import boundaries, generated OpenAPI verification, dependency audits, and secret scanning. This establishes regression-suite success, while the dedicated acceptance gaps below remain open.
 
 | Requirement | Status | Modified files | Test evidence |
 | --- | --- | --- | --- |
 | Exact 32-character confirmation suffix | Partial | services/confirmation.py, services/orders.py, services/groups.py, schemas/mcp.py | Type check passed. Database placement regression pending. |
-| Strict conversation request schemas | Partial | api/routers/conversations.py | Shared Contract base used. Dedicated unknown-field test pending. |
+| Strict conversation request schemas | Complete | api/routers/conversations.py | Shared Contract base and unknown-field tests pass in CI. |
 | 30 user turns/minute; 20 guest joins/IP/minute | Partial | api/routers/conversations.py, api/routers/groups.py | Implemented with existing limiter. Boundary and isolation tests pending. |
 | Incorrect participant secrets return 404 | Partial | services/groups.py, api/routers/groups.py | Implemented. REST/MCP isolation regression pending. |
 | Group preview output compatibility | Partial | mcp/tools_genie.py | Canonical preview schema used; type check passed. Live group acceptance pending. |
 | Automatic sign-out on authenticated 401 | Partial | frontend/src/services/api.ts, frontend/src/App.tsx | Production build passed. Browser expiry test pending. |
 | Weather context display | Partial | frontend/src/App.tsx | Field names aligned with API. Production build passed. Live weather check pending. |
 | Genie card identifiers and LLM option context | Partial | frontend/src/App.tsx, agent/nodes/understand.py | IDs displayed and supplied in structured options. Conversation acceptance pending. |
-| Unicode/control/bidirectional catalogue cleanup | Pending | — | Not implemented in this review. |
+| Unicode/control/bidirectional catalogue cleanup | Complete | core/catalogue_text.py, seed/loader.py, services/catalogue.py | Normalization regression passes in CI; dataset IDs preserved. |
 | Full TC-INJ and TC-SEC matrix across all adapters | Partial | Existing security suites | 22 combined security/agent tests passed; full matrix audit pending. |
 | Home, settings, address, detail and evaluation screens | Partial | Existing frontend | Required screen/workflow audit pending. |
 | Cart quantity/removal/validation/countdown | Pending | Existing Checkout | Full implementation and acceptance pending. |
