@@ -178,6 +178,7 @@ function GeniePage({ token }: { token: string }) {
   const [speakReplies, setSpeakReplies] = useState(false);
   const [highValue, setHighValue] = useState(false);
   const [requiresHighValue, setRequiresHighValue] = useState(false);
+  const turnAbort = useRef<AbortController | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{const box=chatRef.current;if(box)box.scrollTop=box.scrollHeight;},[messages]);
   useEffect(()=>{
@@ -186,6 +187,9 @@ function GeniePage({ token }: { token: string }) {
     api<{role:string;content:string;meta?:{cards?:DishCard[]}}[]>("/api/conversations/"+thread+"/messages",token,{signal:controller.signal}).then(rows=>{
       setMessages(rows.map(m=>({role:m.role==="user"?"You":"Genie",content:m.content,cards:m.meta?.cards?.filter(c=>c.dish_id)})));
 
+    }).catch(()=>{});
+    api<{pending_preview?:{preview?:{total?:number;requires_high_value_ack?:boolean}}}>("/api/conversations/"+thread,token,{signal:controller.signal}).then(data=>{
+      if(data.pending_preview?.preview){setGatePending(true);setRequiresHighValue(!!data.pending_preview.preview.requires_high_value_ack);setNotice(`Review the pending order of ₹${data.pending_preview.preview.total ?? ""} before approving.`);}
     }).catch(()=>{});
     return ()=>controller.abort();
   },[token]);
@@ -327,8 +331,11 @@ function GeniePage({ token }: { token: string }) {
         id = created.id;
         sessionStorage.setItem("genie-thread",id); setConversationId(id);
       }
+      const controller = new AbortController();
+      turnAbort.current = controller;
       const response = await fetch(`/api/conversations/${id}/turns`, {
         method: "POST",
+        signal: controller.signal,
         headers: {"Authorization": `Bearer ${token}`, "Content-Type": "application/json"},
         body: JSON.stringify(decision ? {decision} : {
           text,
@@ -345,6 +352,8 @@ function GeniePage({ token }: { token: string }) {
       if (!reader) throw new Error("Streaming is unavailable");
       const decoder = new TextDecoder();
       let buffer = "";
+      let receivingReply = false;
+      let spokenReply = "";
       while (true) {
         const chunk = await reader.read();
         if (chunk.done) break;
@@ -355,10 +364,14 @@ function GeniePage({ token }: { token: string }) {
           const data = event.split("data: ")[1];
           if (!data) continue;
           const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: DishCard[]};
-          if (payload.text) setMessages(current => [...current, {role: "Genie", content: payload.text!}]);
-          if (payload.text && speakReplies && "speechSynthesis" in window) {
-            window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.text));
+          if (payload.text) {
+            setMessages(current => receivingReply && current.at(-1)?.role === "Genie"
+              ? [...current.slice(0,-1), {...current[current.length-1], content: current[current.length-1].content + payload.text}]
+              : [...current, {role: "Genie", content: payload.text!}]);
+            receivingReply = true;
+            spokenReply += payload.text;
           }
+          if (event.startsWith("event: done") && spokenReply && speakReplies && "speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(spokenReply));
           if (payload.preview) {
             const total = payload.preview.total ?? "";
             setRequiresHighValue(Number(total) > 2000);
@@ -376,7 +389,7 @@ function GeniePage({ token }: { token: string }) {
       }
     } catch (error) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
-    } finally { setBusy(false); }
+    } finally { turnAbort.current = null; setBusy(false); }
   }
   async function addCard(dishId: string) {
     await api("/api/cart/items", token, {method: "POST", body: JSON.stringify({dish_id: dishId, quantity: 1, mode: "add"})});
@@ -390,7 +403,7 @@ function GeniePage({ token }: { token: string }) {
     <label><input type="checkbox" checked={speakReplies} onChange={event=>setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
-        placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}<button disabled={busy || !text.trim()}>Send</button>
+        placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}{busy ? <button type="button" onClick={()=>turnAbort.current?.abort()}>Stop</button> : <button disabled={!text.trim()}>Send</button>}
     </form>{voiceError && <p role="alert">{voiceError}</p>}<div className="confirm-bar">{gatePending && <><span>Ready to place this order?</span>{requiresHighValue && <label><input type="checkbox" checked={highValue} onChange={event=>setHighValue(event.target.checked)} /> I acknowledge this order exceeds ₹2,000</label>}<button onClick={() => void send("approve")} disabled={busy || (requiresHighValue && !highValue)}>Approve</button><button onClick={() => void send("decline")} disabled={busy}>Decline</button></>}</div></section>;
 }
 
@@ -401,13 +414,13 @@ function OrdersPage({ token }: { token: string }) {
   useEffect(() => { api<{orders: typeof orders}>("/api/orders", token).then(data => { setOrders(data.orders); setSelected(data.orders[0]?.order_no ?? ""); }).catch(() => setOrders([])); }, [token]);
   useEffect(() => {
     if (!selected) return;
-    let stopped = false; let delay = 1000;
+    let stopped = false; let delay = 1000; let lastEventId = "";
     async function connect() {
       try {
-        const response = await fetch(`/api/orders/${selected}/events`, {headers: {Authorization: `Bearer ${token}`, Accept: "text/event-stream"}});
+        const response = await fetch(`/api/orders/${selected}/events`, {headers: {Authorization: `Bearer ${token}`, Accept: "text/event-stream", ...(lastEventId ? {"Last-Event-ID":lastEventId} : {})}});
         if (!response.ok || !response.body) throw new Error("Order stream failed");
         const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; delay = 1000;
-        while (!stopped) { const chunk = await reader.read(); if (chunk.done) break; buffer += decoder.decode(chunk.value); const events = buffer.split("\n\n"); buffer = events.pop() ?? ""; for (const event of events) { const line = event.split("data: ")[1]; if (line) { const data = JSON.parse(line) as {status?: string}; if (data.status) setStatus(data.status); } } }
+        while (!stopped) { const chunk = await reader.read(); if (chunk.done) break; buffer += decoder.decode(chunk.value); const events = buffer.split("\n\n"); buffer = events.pop() ?? ""; for (const event of events) { const id = event.match(/^id: (.+)$/m)?.[1]; if (id) lastEventId=id; const line = event.split("data: ")[1]; if (line) { const data = JSON.parse(line) as {status?: string}; if (data.status) setStatus(data.status); } if(event.includes("event: done")){stopped=true;break;} } }
       } catch { if (!stopped) { await new Promise(resolve => setTimeout(resolve, delay)); delay = Math.min(delay * 2, 30000); void connect(); } }
     }
     void connect(); return () => { stopped = true; };

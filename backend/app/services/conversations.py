@@ -1,5 +1,6 @@
 """Conversation ownership and checkpointed turn execution."""
 
+from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -45,6 +46,22 @@ class ConversationService:
             if row is None:
                 raise AppError(ErrorCode.CONVERSATION_NOT_FOUND)
             return row
+
+    async def pending_preview(
+        self, caller: CallerContext, conversation_id: UUID
+    ) -> dict[str, Any] | None:
+        await self.get(caller, conversation_id)
+        snapshot = await self.graph.aget_state(
+            {"configurable": {"thread_id": str(conversation_id)}}
+        )
+        values = snapshot.values or {}
+        if not snapshot.interrupts or not values.get("preview_card"):
+            return None
+        return {
+            "preview": values["preview_card"],
+            "gate": values.get("gate"),
+            "interrupt": snapshot.interrupts[0].value,
+        }
 
     async def messages(self, caller: CallerContext, conversation_id: UUID) -> list[Message]:
         async with self.factory() as session:
@@ -95,6 +112,74 @@ class ConversationService:
             config={"configurable": {"thread_id": str(conversation_id)}},
             context=deps,
         )
+        await self._save_turn(caller, conversation_id, text, decision, input_mode, result)
+        return dict(result)
+
+    async def stream_turn(
+        self,
+        caller: CallerContext,
+        conversation_id: UUID,
+        text: str | None,
+        decision: str | None,
+        language_hint: str | None,
+        input_mode: str | None,
+    ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        conversation = await self.get(caller, conversation_id)
+        if decision and not conversation.gate_pending:
+            raise AppError(ErrorCode.NO_PENDING_PREVIEW)
+        graph_input: Any = (
+            Command(resume={"decision": decision})
+            if decision
+            else {
+                "conversation_id": str(conversation_id),
+                "user_id": caller.user_id,
+                "text": text or "",
+                "language_hint": language_hint,
+                "input_mode": input_mode or "text",
+                "meta": {},
+            }
+        )
+        config = {"configurable": {"thread_id": str(conversation_id)}}
+        deps = self.deps_factory(caller)
+        async for update in self.graph.astream(
+            graph_input, config=config, context=deps, stream_mode="updates"
+        ):
+            for event in deps.tool_events:
+                yield "tool_result", event
+            deps.tool_events.clear()
+            for node, value in update.items():
+                if node == "__interrupt__":
+                    yield "interrupt", value[0].value
+                    continue
+                yield "progress", {"node": node, "label": node.replace("_", " ")}
+                if isinstance(value, dict):
+                    for call in value.get("tool_calls", []):
+                        yield "tool_result", call
+                    if value.get("preview_card"):
+                        yield "preview", {"preview": value["preview_card"]}
+                    if value.get("assistant_message"):
+                        words = value["assistant_message"].split(" ")
+                        for index, word in enumerate(words):
+                            yield "token", {"text": (" " if index else "") + word}
+                    if value.get("cards"):
+                        yield "cards", {"cards": value["cards"]}
+                    if value.get("error"):
+                        yield "error", value["error"]
+        snapshot = await self.graph.aget_state(config)
+        result = dict(snapshot.values or {})
+        result["__interrupt__"] = snapshot.interrupts
+        await self._save_turn(caller, conversation_id, text, decision, input_mode, result)
+        yield "done", {}
+
+    async def _save_turn(
+        self,
+        caller: CallerContext,
+        conversation_id: UUID,
+        text: str | None,
+        decision: str | None,
+        input_mode: str | None,
+        result: dict[str, Any],
+    ) -> None:
         message = result.get("assistant_message", "")
         interrupted = bool(result.get("__interrupt__"))
         async with UnitOfWork(self.factory) as uow:
@@ -125,4 +210,3 @@ class ConversationService:
             if row:
                 row.last_turn = result.get("turn", row.last_turn)
                 row.gate_pending = interrupted or bool((result.get("gate") or {}).get("pending"))
-        return dict(result)

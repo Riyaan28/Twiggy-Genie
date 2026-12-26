@@ -49,6 +49,9 @@ async def get(conversation_id: UUID, caller: CallerDep, request: Request) -> dic
         "title": row.title,
         "last_turn": row.last_turn,
         "gate_pending": row.gate_pending,
+        "pending_preview": await service(request).pending_preview(caller, conversation_id)
+        if row.gate_pending
+        else None,
     }
 
 
@@ -68,28 +71,31 @@ async def turn(
 ) -> StreamingResponse:
     if not body.valid_input:
         raise AppError(ErrorCode.VALIDATION_ERROR)
-    result = await service(request).turn(
-        caller, conversation_id, body.text, body.decision, body.language_hint, body.input_mode
-    )
+    await service(request).get(caller, conversation_id)
+    streams: dict[str, int] = request.app.state.order_streams
+    if streams.get(caller.user_id, 0) >= 5:
+        raise AppError(ErrorCode.TOO_MANY_STREAMS)
+    streams[caller.user_id] = streams.get(caller.user_id, 0) + 1
 
     async def stream() -> AsyncIterator[str]:
-        yield 'event: progress\ndata: {"node":"graph","label":"Preparing your request"}\n\n'
-        for call in result.get("tool_calls", []):
-            payload = {
-                "call_id": call.get("call_id", "unknown"),
-                "tool": call.get("tool", "unknown"),
-                "arguments": call.get("arguments", {}),
-            }
-            yield f"event: tool_call\ndata: {json.dumps(payload)}\n\n"
-        message = json.dumps({"text": result.get("assistant_message", "")})
-        if result.get("assistant_message"):
-            yield f"event: token\ndata: {message}\n\n"
-        if result.get("cards"):
-            yield f"event: cards\ndata: {json.dumps({'cards': result['cards']})}\n\n"
-        if result.get("__interrupt__"):
-            interrupt_value = result["__interrupt__"][0].value
-            interrupt = json.dumps(interrupt_value)
-            yield f"event: interrupt\ndata: {interrupt}\n\n"
-        yield "event: done\ndata: {}\n\n"
+        try:
+            async for name, payload in service(request).stream_turn(
+                caller,
+                conversation_id,
+                body.text,
+                body.decision,
+                body.language_hint,
+                body.input_mode,
+            ):
+                if await request.is_disconnected():
+                    break
+                yield f"event: {name}\ndata: {json.dumps(payload)}\n\n"
+        except AppError as error:
+            payload = {"code": error.code.value, "message": error.message_en}
+            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+        finally:
+            streams[caller.user_id] -= 1
+            if not streams[caller.user_id]:
+                del streams[caller.user_id]
 
     return StreamingResponse(stream(), media_type="text/event-stream")

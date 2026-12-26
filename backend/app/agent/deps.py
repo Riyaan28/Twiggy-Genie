@@ -1,6 +1,6 @@
 """Dependencies injected into graph invocations, outside checkpoint state."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.agent.llm.router import LlmClient
@@ -19,6 +19,9 @@ class Deps:
     llm: LlmClient
     clock: Clock
     audit: ToolAuditService | None = None
+    tool_events: list[dict[str, Any]] = field(default_factory=list)
 
     async def tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        return await self.gateway.call(name, args, self.caller)
+        result = await self.gateway.call(name, args, self.caller)
+        self.tool_events.append({"tool": name, "status": "ok"})
+        return result

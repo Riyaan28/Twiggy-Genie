@@ -170,8 +170,9 @@ async def stream(
                         yield f"id: {event.id}\nevent: order_status\ndata: {body}\n\n"
                         cursor = event.id
                 if current.status in ("DELIVERED", "CANCELLED"):
+                    yield f"event: done\ndata: {current.model_dump_json()}\n\n"
                     break
-                yield ": heartbeat\n\n"
+                yield f"event: tick\ndata: {current.model_dump_json()}\n\n"
                 await anyio.sleep(5)
                 try:
                     await tokens.verify(request.headers["authorization"].split()[1])

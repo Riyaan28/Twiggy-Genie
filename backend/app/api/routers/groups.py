@@ -92,26 +92,52 @@ async def cancel(group_id: UUID, caller: CallerDep, request: Request) -> None:
 @router.get("/g/{token}/events", response_class=StreamingResponse)
 async def events(token: Token, request: Request) -> StreamingResponse:
     group_service = service(request)
+    await group_service.public_status(token)
+    streams: dict[str, int] = request.app.state.order_streams
+    key = "group:" + token
+    if streams.get(key, 0) >= 5:
+        raise AppError(ErrorCode.TOO_MANY_STREAMS)
+    streams[key] = streams.get(key, 0) + 1
+    journal: dict[str, list[tuple[int, str, dict[str, object]]]] = request.app.state.group_events
+    history = journal.setdefault(token, [])
+    last_id = request.headers.get("last-event-id")
 
     async def generate() -> AsyncIterator[str]:
-        last: str | None = None
+        last = json.dumps(history[-1][2], sort_keys=True) if history else None
+        cursor = int(last_id) if last_id and last_id.isdigit() else 0
         deadline = monotonic() + 900
-        while monotonic() < deadline and not await request.is_disconnected():
-            try:
-                payload = await group_service.public_status(token)
-            except AppError:
-                break
-            fingerprint = json.dumps(payload, sort_keys=True)
-            if fingerprint != last:
-                yield f"event: group_status\ndata: {json.dumps(payload)}\n\n"
-                last = fingerprint
-            if (
-                payload["status"] in {"CANCELLED", "EXPIRED"}
-                or payload["order_status"] == "DELIVERED"
-            ):
-                break
-            yield ": heartbeat\n\n"
-            await anyio.sleep(5)
+        try:
+            while monotonic() < deadline and not await request.is_disconnected():
+                try:
+                    payload = await group_service.public_status(token)
+                except AppError:
+                    break
+                fingerprint = json.dumps(payload, sort_keys=True)
+                if fingerprint != last:
+                    sequence = history[-1][0] + 1 if history else 1
+                    event_name = (
+                        "group_ordered" if payload["status"] == "ORDERED" else "group_updated"
+                    )
+                    history.append((sequence, event_name, payload))
+                    del history[:-100]
+                    last = fingerprint
+                for sequence, event_name, event_payload in history:
+                    if sequence > cursor:
+                        body = json.dumps(event_payload)
+                        yield f"id: {sequence}\nevent: {event_name}\ndata: {body}\n\n"
+                        cursor = sequence
+                if (
+                    payload["status"] in {"CANCELLED", "EXPIRED"}
+                    or payload["order_status"] == "DELIVERED"
+                ):
+                    yield f"event: done\ndata: {json.dumps(payload)}\n\n"
+                    break
+                yield f"event: tick\ndata: {json.dumps(payload)}\n\n"
+                await anyio.sleep(2)
+        finally:
+            streams[key] -= 1
+            if not streams[key]:
+                del streams[key]
 
     return StreamingResponse(
         generate(),

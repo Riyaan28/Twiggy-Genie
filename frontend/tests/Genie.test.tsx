@@ -55,6 +55,7 @@ describe("Genie streaming UI", () => {
     vi.stubGlobal("SpeechRecognition", MockSpeechRecognition);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", {name: "Speak your request"}));
+    fireEvent.click(screen.getByRole("button", {name: "Speak your request"}));
     const recognition = MockSpeechRecognition.instance;
 
     expect(recognition.continuous).toBe(true);

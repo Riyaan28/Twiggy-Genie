@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.core.errors import AppError, ErrorCode
 from app.models.commerce import Order, OrderEvent
@@ -26,7 +26,17 @@ async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) 
             .returning(Order.id)
         )
         if advanced is None:
+            latest = await repo.session.scalar(
+                select(Order.status).where(Order.id == order.id, Order.user_id == repo.user_id)
+            )
+            if latest == "CANCELLED" or latest == "DELIVERED":
+                order.status = latest
+                break
+            if latest in STAGES and STAGES.index(latest) >= index:
+                order.status = latest
+                continue
             raise AppError(ErrorCode.INVALID_TRANSITION)
+        order.status = next_status
         repo.session.add(
             OrderEvent(
                 order_id=order.id,

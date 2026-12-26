@@ -141,6 +141,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
 
     application.state.settings = cfg
     application.state.order_streams = {}
+    application.state.group_events = {}
     application.state.commerce_clock = CommerceClock()
     application.state.rate_limiter = RateLimiter()
 
