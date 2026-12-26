@@ -1,6 +1,7 @@
 """Group-order lifecycle and participant-scoped eligibility checks."""
 
 import json
+import re
 import secrets
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -99,7 +100,7 @@ class GroupService:
             await session.flush()
             return GroupCreateView(
                 group_id=group.id,
-                join_url=f"/api/g/{raw_token}",
+                join_url=f"/group/{raw_token}",
                 expires_at=group.expires_at,
                 participant_secret=participant_secret,
             )
@@ -170,7 +171,7 @@ class GroupService:
         )
         participant = await session.scalar(query.with_for_update() if lock else query)
         if participant is None:
-            raise AppError(ErrorCode.UNAUTHENTICATED)
+            raise AppError(ErrorCode.NOT_FOUND)
         return participant
 
     async def add_item(self, token: str, secret: str, data: GroupItemChange) -> None:
@@ -355,7 +356,7 @@ class GroupService:
             )
             now = self.clock.now()
             expires = now + timedelta(seconds=self.settings.confirmation_ttl_seconds)
-            raw = f"cnf_{secrets.token_urlsafe(16)}"
+            raw = f"cnf_{secrets.token_urlsafe(24)}"
             snapshot_hash = digest(
                 json.dumps(
                     {
@@ -412,7 +413,7 @@ class GroupService:
     async def place(
         self, caller: CallerContext, group_id: UUID, raw_confirmation: str, high_value_ack: bool
     ) -> OrderView:
-        if not raw_confirmation.startswith("cnf_") or len(raw_confirmation) != 26:
+        if not re.fullmatch(r"cnf_[A-Za-z0-9_-]{32}", raw_confirmation):
             raise AppError(ErrorCode.CONFIRMATION_NOT_FOUND)
         key = digest(raw_confirmation)
         async with UnitOfWork(self.factory) as uow:

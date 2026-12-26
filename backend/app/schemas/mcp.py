@@ -54,7 +54,7 @@ class AddInput(AddItem):
 
 
 class PlaceInput(Contract):
-    confirmation_id: str = Field(pattern=r"^cnf_[A-Za-z0-9_-]{20,64}$")
+    confirmation_id: str = Field(pattern=r"^cnf_[A-Za-z0-9_-]{32}$")
     high_value_ack: StrictBool = False
 
 

@@ -10,7 +10,7 @@ import anyio
 from fastapi import APIRouter, Header, Path, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.deps import CallerDep
+from app.api.deps import CallerDep, client_ip
 from app.core.errors import AppError, ErrorCode
 from app.db.engine import get_session_factory
 from app.schemas.commerce import OrderView, PlaceRequest
@@ -41,6 +41,7 @@ async def create(body: GroupCreate, caller: CallerDep, request: Request) -> Grou
 
 @router.post("/g/{token}/join")
 async def join(token: Token, body: GroupJoin, request: Request) -> GroupJoinView:
+    request.app.state.rate_limiter.check([(f"group_join:ip:{client_ip(request)}", 20)])
     return await service(request).join(token, body)
 
 
@@ -52,7 +53,7 @@ async def add_item(
     participant_secret: Annotated[str | None, Header(alias="X-Participant-Secret")] = None,
 ) -> None:
     if not participant_secret:
-        raise AppError(ErrorCode.UNAUTHENTICATED)
+        raise AppError(ErrorCode.NOT_FOUND)
     await service(request).add_item(token, participant_secret, body)
 
 

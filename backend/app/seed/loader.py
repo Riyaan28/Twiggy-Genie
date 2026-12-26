@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogue_text import catalogue_name
 from app.core.constants import DATASET_VERSION
 from app.core.logging import get_logger
 from app.models.catalogue import DatasetMeta, Dish, DishAllergen, Restaurant
@@ -80,7 +81,7 @@ async def seed_database(
     restaurant_rows = [
         {
             "id": str(r["id"]),
-            "name": str(r["name"]),
+            "name": catalogue_name(str(r["name"])),
             "city": str(r["city"]),
             "cuisine": str(r["cuisine"]),
             "description_raw": str(r["description"]),
@@ -122,8 +123,8 @@ async def seed_database(
         {
             "id": str(d["id"]),
             "restaurant_id": str(d["restaurant_id"]),
-            "name": str(d["name"]),
-            "base_name": extract_base_name(str(d["name"])),
+            "name": catalogue_name(str(d["name"])),
+            "base_name": extract_base_name(catalogue_name(str(d["name"]))),
             "veg_type": str(d["veg_type"]),
             "jain_friendly": bool(d["jain_friendly"]),
             "spice_level": int(d["spice_level"]),

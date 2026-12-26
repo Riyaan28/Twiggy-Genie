@@ -37,7 +37,10 @@ async def understand(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any
                         {"name": line["name"], "quantity": line["quantity"]}
                         for line in state.get("cart_view", {}).get("items", [])
                     ],
-                    "options": [item["name"] for item in state.get("candidates", [])],
+                    "options": [
+                        {"id": item["id"], "name": item["name"]}
+                        for item in state.get("candidates", [])
+                    ],
                     "history": [m.content for m in state.get("messages", [])[-6:]],
                     "awaiting": (state.get("pending_question") or {}).get("slot"),
                 },

@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.allergens import normalize_allergens
+from app.core.catalogue_text import catalogue_name
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
 from app.core.context import CallerContext
@@ -44,7 +45,7 @@ class CatalogService:
         return DishView(
             id=d.id,
             restaurant_id=r.id,
-            name=d.name,
+            name=catalogue_name(d.name),
             veg_type=d.veg_type,
             jain_friendly=d.jain_friendly,
             spice_level=d.spice_level,
@@ -67,7 +68,7 @@ class CatalogService:
         distance, travel, _, basis = eta((r.lat, r.lng), r.city, coords, 0)
         return RestaurantView(
             id=r.id,
-            name=r.name,
+            name=catalogue_name(r.name),
             city=r.city,
             cuisine=r.cuisine,
             rating=float(r.rating),

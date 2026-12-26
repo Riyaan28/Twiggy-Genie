@@ -33,7 +33,7 @@ class OrderService(CartService):
     async def place(self, caller: CallerContext, raw: str | None, ack: bool) -> OrderView:
         if not raw:
             raise AppError(ErrorCode.CONFIRMATION_REQUIRED)
-        if not re.fullmatch(r"cnf_[A-Za-z0-9_-]{22}", raw):
+        if not re.fullmatch(r"cnf_[A-Za-z0-9_-]{32}", raw):
             raise AppError(ErrorCode.CONFIRMATION_NOT_FOUND)
         async with UnitOfWork(self.factory) as uow:
             session = uow.session

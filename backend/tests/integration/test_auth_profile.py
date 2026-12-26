@@ -554,7 +554,7 @@ async def test_confirmation_threshold_missing_and_fabricated(auth_harness: Harne
     missing = await h.client.post("/api/orders", headers=headers)
     assert missing.json()["error"]["code"] == "CONFIRMATION_REQUIRED"
     fabricated = await h.client.post(
-        "/api/orders", headers=headers, json={"confirmation_id": "cnf_" + "A" * 22}
+        "/api/orders", headers=headers, json={"confirmation_id": "cnf_" + "A" * 32}
     )
     assert fabricated.json()["error"]["code"] == "CONFIRMATION_NOT_FOUND"
     async with h.factory.begin() as session:

@@ -52,7 +52,7 @@ class ConfirmationService(CartService):
             if budget_cap is not None:
                 state.cart.budget_cap = budget_cap
             await repo.invalidate(state.cart, "SUPERSEDED")
-            raw = new_opaque_token("cnf_", 16)
+            raw = new_opaque_token("cnf_", 24)
             now = self.clock.now()
             expires = now + timedelta(seconds=self.settings.confirmation_ttl_seconds)
             minutes = view.eta_minutes or 0

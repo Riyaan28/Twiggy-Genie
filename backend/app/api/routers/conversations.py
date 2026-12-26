@@ -7,20 +7,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.api.deps import CallerDep
 from app.core.errors import AppError, ErrorCode
+from app.schemas.auth import Contract
 from app.services.conversations import ConversationService
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 
-class ConversationCreate(BaseModel):
+class ConversationCreate(Contract):
     title: str | None = Field(default=None, max_length=120)
 
 
-class TurnRequest(BaseModel):
+class TurnRequest(Contract):
     text: str | None = Field(default=None, max_length=2000)
     decision: str | None = Field(default=None, pattern="^(approve|decline)$")
     language_hint: str | None = Field(default=None, pattern="^(en|hi|hinglish)$")
@@ -71,6 +72,7 @@ async def turn(
 ) -> StreamingResponse:
     if not body.valid_input:
         raise AppError(ErrorCode.VALIDATION_ERROR)
+    request.app.state.rate_limiter.check([(f"turn:user:{caller.user_id}", 30)])
     await service(request).get(caller, conversation_id)
     streams: dict[str, int] = request.app.state.order_streams
     if streams.get(caller.user_id, 0) >= 5:

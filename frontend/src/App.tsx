@@ -1,3 +1,4 @@
+import { Home, Settings, OrderDetail, EvaluationConsole } from "./Screens";
 import { Preferences, Checkout } from "./Shopping";
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
@@ -42,11 +43,11 @@ function GroupHost({token, id}: {token:string; id:string}) {
 }
 
 function Suggestions({ token }: { token: string }) {
-  const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {id:string; name: string}; reason_codes: string[]}[]; context: {bucket?: string; weather?: string | null}} | null>(null);
+  const [data, setData] = useState<{items: {dish: {id: string; name: string; price: number}; restaurant: {id:string; name: string}; reason_codes: string[]}[]; context: {time_bucket?: string; weather_class?: string | null; temperature_c?: number | null}} | null>(null);
   useEffect(() => { api<typeof data>("/api/suggestions?limit=3", token).then(setData).catch(() => setData(null)); }, [token]);
   const [feedback,msg] = useState("");
   if (!data) return null;
-  return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.bucket}{data.context.weather ? ` · ${data.context.weather}` : " · Weather unavailable"}</p>{!data.items.length && <p>Nothing open matches your dietary profile right now.</p>}<div className="cards">{data.items.map(item =>
+  return <section aria-label="Suggestions"><h3>Suggestions for you</h3><p>{data.context.time_bucket}{data.context.weather_class ? ` · ${data.context.weather_class} · ${data.context.temperature_c ?? ""}°C` : " · Weather unavailable"}</p>{!data.items.length && <p>Nothing open matches your dietary profile right now.</p>}<div className="cards">{data.items.map(item =>
     <article key={item.dish.id}><Link to={"/restaurants/"+item.restaurant.id}>{item.dish.name}</Link><p>{item.restaurant.name} · ₹{item.dish.price}</p><button onClick={()=>void api("/api/cart/items",token,{method:"POST",body:JSON.stringify({dish_id:item.dish.id,quantity:1})}).then(()=>msg(item.dish.name+" added to cart.")).catch(e=>msg(String(e)))}>Add to cart</button></article>)}</div><p role="status">{feedback}</p></section>;
 }
 
@@ -395,12 +396,12 @@ function GeniePage({ token }: { token: string }) {
     await api("/api/cart/items", token, {method: "POST", body: JSON.stringify({dish_id: dishId, quantity: 1, mode: "add"})});
   }
   return <section className="genie page"><div className="genie-heading"><div><p className="eyebrow">YOUR PERSONAL FOOD ASSISTANT</p><h1>What are we eating?</h1><p className="muted">Tell me what you are craving and I will find the right fit.</p></div><span className="status-dot">Online</span></div><div className="chat" ref={chatRef}>{messages.length === 0 && <div className="empty-chat"><span className="genie-orb">✦</span><strong>Hi, I’m Genie</strong><span>Try “Find me a light dinner under ₹500”</span></div>}{messages.map((message, index) =>
-    <div key={index}><p className={message.role === "You" ? "message-you" : "message-genie"} key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>{!!message.cards?.length && <div className="genie-cards">{message.cards.map(card => <article key={card.dish_id}><strong>{card.name}</strong><span>{card.restaurant_name}</span><span>₹{card.price} · {card.eta_minutes} min</span><span>{card.veg_type} · Spice {card.spice_level}/5 · ★ {card.rating}</span><span>Prep {card.prep_minutes} min · Allergens: {card.allergens?.join(", ") || "None declared"}</span>{card.dish_id && <button onClick={() => void addCard(card.dish_id!).then(()=>setNotice("Added to cart.")).catch(e=>setNotice(String(e)))}>Add to cart</button>}</article>)}</div>}</div>)}</div>
+    <div key={index}><p className={message.role === "You" ? "message-you" : "message-genie"} key={`${message.role}-${index}`}><strong>{message.role}:</strong> {message.content}</p>{!!message.cards?.length && <div className="genie-cards">{message.cards.map(card => <article key={card.dish_id}><strong>{card.name}</strong><small>Item {card.dish_id}</small><span>{card.restaurant_name}</span><span>₹{card.price} · {card.eta_minutes} min</span><span>{card.veg_type} · Spice {card.spice_level}/5 · ★ {card.rating}</span><span>Prep {card.prep_minutes} min · Allergens: {card.allergens?.join(", ") || "None declared"}</span>{card.dish_id && <button onClick={() => void addCard(card.dish_id!).then(()=>setNotice("Added to cart.")).catch(e=>setNotice(String(e)))}>Add to cart</button>}</article>)}</div>}</div>)}</div>
     {notice && <p className="approval-note" role="status">{notice}</p>}
     <label>Reply language <select value={languageHint} onChange={event => {setLanguageHint(event.target.value as typeof languageHint);sessionStorage.setItem("genie-language",event.target.value);}}>
       <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
     </select></label>
-    <label><input type="checkbox" checked={speakReplies} onChange={event=>setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
+    <label className="check-label"><input type="checkbox" checked={speakReplies} onChange={event=>setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
         placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}{busy ? <button type="button" onClick={()=>turnAbort.current?.abort()}>Stop</button> : <button disabled={!text.trim()}>Send</button>}
@@ -433,6 +434,7 @@ function OrdersPage({ token }: { token: string }) {
 
 function Workspace() {
   const [token, setToken] = useState(() => { try { return sessionStorage.getItem("twiggy-token") ?? ""; } catch { return ""; } });
+  useEffect(()=>{const clear=()=>setToken("");window.addEventListener("twiggy-signout",clear);return ()=>window.removeEventListener("twiggy-signout",clear);},[]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -458,14 +460,14 @@ function Workspace() {
       setToken("");
     }
   }
-  return <main className="shell"><header><Link className="brand" to="/"><span className="brand-mark">✦</span><span role="heading" aria-level={1} aria-label="Twiggy Genie">Twiggy <em>Genie</em></span></Link><div className="header-actions"><button className="theme-toggle" onClick={() => setDark(value => !value)} aria-label="Toggle dark mode">{dark ? "☀ Light" : "☾ Dark"}</button>{token && <nav><Link to="/restaurants">Browse</Link> <Link to="/genie">Genie</Link> <Link to="/preferences">Preferences</Link> <Link to="/cart">Cart</Link> <Link to="/orders">Orders</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</div></header>
+  return <main className="shell"><header><Link className="brand" to="/"><span className="brand-mark">✦</span><span role="heading" aria-level={1} aria-label="Twiggy Genie">Twiggy <em>Genie</em></span></Link><div className="header-actions"><button className="theme-toggle" onClick={() => setDark(value => !value)} aria-label="Toggle dark mode">{dark ? "☀ Light" : "☾ Dark"}</button>{token && <nav><Link to="/">Home</Link> <Link to="/settings">Settings</Link> <Link to="/restaurants">Browse</Link> <Link to="/genie">Genie</Link> <Link to="/preferences">Preferences</Link> <Link to="/cart">Cart</Link> <Link to="/orders">Orders</Link> <button onClick={() => void logout().catch(() => {})}>Log out</button></nav>}</div></header>
     {!token ? <form onSubmit={e => void submit(e)}><h2>{signup ? "Create account" : "Sign in"}</h2>
       {signup && <label>Name <input required value={name} onChange={e => setName(e.target.value)} /></label>}
       <label>Email <input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password <input type="password" required minLength={signup ? 10 : 1} value={password} onChange={e => setPassword(e.target.value)} />{signup && <small>Use at least 10 characters.</small>}</label>
       <button className="primary">{signup ? "Create account" : "Sign in"}</button><button className="link-button" type="button" onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Already have an account? Sign in" : "New here? Create an account"}</button>
       {error && <p role="alert">{error}</p>}</form> :
-      setup ? <dialog open aria-label="Set your food preferences"><Preferences token={token} onSaved={()=>showSetup(false)}/></dialog> : <Routes><Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
+      setup ? <dialog open aria-label="Set your food preferences"><Preferences token={token} onSaved={()=>showSetup(false)}/></dialog> : <Routes><Route path="/" element={<Home />} /><Route path="/settings" element={<Settings token={token} />} /><Route path="/orders/:id" element={<OrderDetail token={token} />} />{import.meta.env.DEV && <Route path="/evaluation" element={<EvaluationConsole token={token} />} />}<Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}
   </main>;
 }

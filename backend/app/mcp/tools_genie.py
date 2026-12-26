@@ -1,6 +1,5 @@
 """Private tool registrations for services scheduled after Phase 5."""
 
-from datetime import datetime
 from uuid import UUID
 
 from pydantic import Field
@@ -11,48 +10,25 @@ from app.mcp.registry import ToolSpec
 from app.models.commerce import Order, OrderItem
 from app.schemas.auth import Contract
 from app.schemas.catalogue import DishSearchView, DishView
-from app.schemas.commerce import OrderLine, OrderView, RestaurantRef
-from app.schemas.groups import GroupCreate, GroupPreviewRequest
+from app.schemas.commerce import OrderView
+from app.schemas.groups import (
+    GroupCreate,
+    GroupCreateView,
+    GroupPreviewRequest,
+    GroupPreviewView,
+    GroupView,
+)
 from app.schemas.mcp import (
     CreateGroupInput,
     Empty,
     GroupInput,
     GroupPreviewInput,
-    GroupPreviewResult,
     PlaceGroupInput,
     SearchInput,
 )
 from app.services.catalogue import CatalogService
 from app.services.groups import GroupService
 from app.services.suggestions import SuggestionService
-
-
-class GroupLink(Contract):
-    group_id: UUID
-    join_url: str
-    expires_at: datetime
-    participant_secret: str
-
-
-class GroupParticipant(Contract):
-    participant_id: UUID
-    display_name: str
-    is_host: bool
-    items: list[OrderLine]
-    subtotal: int
-    checked: bool
-
-
-class GroupView(Contract):
-    group_id: UUID
-    restaurant: RestaurantRef
-    status: str
-    version: int
-    expires_at: datetime
-    participants: list[GroupParticipant]
-    total: int
-    budget_cap_total: int | None
-    per_person_cap: int | None
 
 
 class UsualOrder(Contract):
@@ -104,27 +80,17 @@ def genie_specs(
                     result.append(UsualOrder(restaurant_id=order.restaurant_id, dishes=dishes))
             return UsualOrders(usual_orders=result)
 
-    async def create(caller: CallerContext, data: CreateGroupInput) -> GroupLink:
-        value = await groups.create(caller, GroupCreate(**data.model_dump()))
-        return GroupLink(
-            group_id=value.group_id,
-            join_url=value.join_url,
-            expires_at=value.expires_at,
-            participant_secret=value.participant_secret,
-        )
+    async def create(caller: CallerContext, data: CreateGroupInput) -> GroupCreateView:
+        return await groups.create(caller, GroupCreate(**data.model_dump()))
 
     async def summary(caller: CallerContext, data: GroupInput) -> GroupView:
-        return GroupView.model_validate(await groups.summary(caller, data.group_id))
+        return await groups.summary(caller, data.group_id)
 
-    async def preview(caller: CallerContext, data: GroupPreviewInput) -> GroupPreviewResult:
-        return GroupPreviewResult.model_validate(
-            await groups.preview(
-                caller,
-                data.group_id,
-                GroupPreviewRequest(
-                    expected_version=data.expected_version, budget_cap=data.budget_cap
-                ),
-            )
+    async def preview(caller: CallerContext, data: GroupPreviewInput) -> GroupPreviewView:
+        return await groups.preview(
+            caller,
+            data.group_id,
+            GroupPreviewRequest(expected_version=data.expected_version, budget_cap=data.budget_cap),
         )
 
     async def place(caller: CallerContext, data: PlaceGroupInput) -> OrderView:
@@ -155,7 +121,7 @@ def genie_specs(
             "create_group_order",
             "Create a group order and return its invitation link.",
             CreateGroupInput,
-            GroupLink,
+            GroupCreateView,
             create,
             public=False,
         ),
@@ -173,7 +139,7 @@ def genie_specs(
             "preview_group_order",
             "Validate and preview an owned group order.",
             GroupPreviewInput,
-            GroupPreviewResult,
+            GroupPreviewView,
             preview,
             public=False,
         ),
