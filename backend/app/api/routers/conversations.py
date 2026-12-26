@@ -26,6 +26,7 @@ class TurnRequest(Contract):
     decision: str | None = Field(default=None, pattern="^(approve|decline)$")
     language_hint: str | None = Field(default=None, pattern="^(en|hi|hinglish)$")
     input_mode: str | None = Field(default=None, pattern="^(text|voice)$")
+    transcript_confidence: float | None = Field(default=None, ge=0, le=1)
 
     @property
     def valid_input(self) -> bool:
@@ -88,6 +89,7 @@ async def turn(
                 body.decision,
                 body.language_hint,
                 body.input_mode,
+                body.transcript_confidence,
             ):
                 if await request.is_disconnected():
                     break

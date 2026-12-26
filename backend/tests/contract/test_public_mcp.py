@@ -38,6 +38,8 @@ PUBLIC = {
 async def test_public_mcp_and_private_gateway(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(
         app_env="test",
+        public_base_url="http://localhost:8000",
+        render_external_hostname="",
         token_pepper="local-mcp-test-pepper-0000000000000000",
         database_url=os.environ.get(
             "DATABASE_URL", "postgresql+psycopg://twiggy:twiggy@localhost:5432/twiggy"
@@ -117,7 +119,7 @@ async def test_public_mcp_and_private_gateway(monkeypatch: pytest.MonkeyPatch) -
                     gateway = app.state.tool_gateway
                     assert isinstance(gateway, InMemoryMcpGateway)
                     fallback = RegistryGateway(app.state.tool_registry)
-                    assert len(app.state.tool_registry.tools(public=False)) == 14
+                    assert len(app.state.tool_registry.tools(public=False)) == 15
 
                     async def call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                         result = await client.call_tool(name, args)

@@ -99,34 +99,27 @@ async def events(token: Token, request: Request) -> StreamingResponse:
     if streams.get(key, 0) >= 5:
         raise AppError(ErrorCode.TOO_MANY_STREAMS)
     streams[key] = streams.get(key, 0) + 1
-    journal: dict[str, list[tuple[int, str, dict[str, object]]]] = request.app.state.group_events
-    history = journal.setdefault(token, [])
     last_id = request.headers.get("last-event-id")
 
     async def generate() -> AsyncIterator[str]:
-        last = json.dumps(history[-1][2], sort_keys=True) if history else None
         cursor = int(last_id) if last_id and last_id.isdigit() else 0
         deadline = monotonic() + 900
         try:
             while monotonic() < deadline and not await request.is_disconnected():
                 try:
-                    payload = await group_service.public_status(token)
+                    payload, history = await group_service.replay_events(token, cursor)
                 except AppError:
                     break
-                fingerprint = json.dumps(payload, sort_keys=True)
-                if fingerprint != last:
-                    sequence = history[-1][0] + 1 if history else 1
-                    event_name = (
-                        "group_ordered" if payload["status"] == "ORDERED" else "group_updated"
-                    )
-                    history.append((sequence, event_name, payload))
-                    del history[:-100]
-                    last = fingerprint
-                for sequence, event_name, event_payload in history:
-                    if sequence > cursor:
-                        body = json.dumps(event_payload)
-                        yield f"id: {sequence}\nevent: {event_name}\ndata: {body}\n\n"
-                        cursor = sequence
+                for sequence, event_payload in history:
+                    status = event_payload["status"]
+                    event_name = {
+                        "LOCKED": "group_locked",
+                        "ORDERED": "group_ordered",
+                        "CANCELLED": "group_cancelled",
+                    }.get(str(status), "group_updated")
+                    body = json.dumps(event_payload)
+                    yield f"id: {sequence}\nevent: {event_name}\ndata: {body}\n\n"
+                    cursor = sequence
                 if (
                     payload["status"] in {"CANCELLED", "EXPIRED"}
                     or payload["order_status"] == "DELIVERED"

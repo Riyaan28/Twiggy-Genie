@@ -6,7 +6,7 @@ import secrets
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.allergens import normalize_allergens
@@ -564,35 +564,77 @@ class GroupService:
     async def public_status(self, token: str) -> dict[str, object]:
         async with self.factory() as session:
             group = await self._group(session, token)
-            participants = list(
-                await session.scalars(
-                    select(GroupParticipant.display_name).where(
-                        GroupParticipant.group_id == group.id,
-                        GroupParticipant.left_at.is_(None),
-                    )
+            return await self._public_snapshot(session, group)
+
+    async def replay_events(
+        self, token: str, cursor: int
+    ) -> tuple[dict[str, object], list[tuple[int, dict[str, object]]]]:
+        async with UnitOfWork(self.factory) as uow:
+            session = uow.session
+            group = await self._group(session, token, lock=True)
+            payload = await self._public_snapshot(session, group)
+            latest = (
+                await session.execute(
+                    text(
+                        "SELECT seq, payload FROM group_stream_events "
+                        "WHERE group_id = :group_id ORDER BY seq DESC LIMIT 1"
+                    ),
+                    {"group_id": group.id},
+                )
+            ).first()
+            if latest is None or latest.payload != payload:
+                sequence = latest.seq + 1 if latest else 1
+                await session.execute(
+                    text(
+                        "INSERT INTO group_stream_events (group_id, seq, payload) "
+                        "VALUES (:group_id, :seq, CAST(:payload AS jsonb))"
+                    ),
+                    {"group_id": group.id, "seq": sequence, "payload": json.dumps(payload)},
+                )
+                await session.execute(
+                    text(
+                        "DELETE FROM group_stream_events WHERE group_id = :group_id "
+                        "AND seq <= :cutoff"
+                    ),
+                    {"group_id": group.id, "cutoff": sequence - 100},
+                )
+            rows = await session.execute(
+                text(
+                    "SELECT seq, payload FROM group_stream_events "
+                    "WHERE group_id = :group_id AND seq > :cursor ORDER BY seq"
+                ),
+                {"group_id": group.id, "cursor": cursor},
+            )
+            return payload, [(row.seq, row.payload) for row in rows]
+
+    async def _public_snapshot(self, session: AsyncSession, group: GroupOrder) -> dict[str, object]:
+        participants = list(
+            await session.scalars(
+                select(GroupParticipant.display_name).where(
+                    GroupParticipant.group_id == group.id,
+                    GroupParticipant.left_at.is_(None),
                 )
             )
-            order_status: str | None = None
-            if group.order_id:
-                order = await session.get(Order, group.order_id)
-                order_status = order.status if order else None
-            lines = list(
-                (
-                    await session.scalars(select(GroupItem).where(GroupItem.group_id == group.id))
-                ).all()
-            )
-            return {
-                "group_id": str(group.id),
-                "restaurant_id": group.restaurant_id,
-                "status": group.status,
-                "order_status": order_status,
-                "participants": participants,
-                "participant_count": len(participants),
-                "item_count": sum(item.quantity for item in lines),
-                "total": sum(item.quantity * item.unit_price for item in lines),
-                "version": group.version,
-                "expires_at": group.expires_at.isoformat(),
-            }
+        )
+        order_status: str | None = None
+        if group.order_id:
+            order = await session.get(Order, group.order_id)
+            order_status = order.status if order else None
+        lines = list(
+            (await session.scalars(select(GroupItem).where(GroupItem.group_id == group.id))).all()
+        )
+        return {
+            "group_id": str(group.id),
+            "restaurant_id": group.restaurant_id,
+            "status": group.status,
+            "order_status": order_status,
+            "participants": participants,
+            "participant_count": len(participants),
+            "item_count": sum(item.quantity for item in lines),
+            "total": sum(item.quantity * item.unit_price for item in lines),
+            "version": group.version,
+            "expires_at": group.expires_at.isoformat(),
+        }
 
     async def public_menu(self, token: str) -> dict[str, object]:
         async with self.factory() as session:

@@ -21,7 +21,13 @@ function GuestGroup() {
   useEffect(() => {
     api<{dishes:typeof dishes}>("/api/g/"+invite+"/menu","").then(data=>setDishes(data.dishes)).catch(cause=>setError(String(cause)));
     const events = new EventSource("/api/g/" + encodeURIComponent(invite) + "/events");
-    events.addEventListener("group_status", event => setStatus(JSON.parse((event as MessageEvent).data)));
+    for (const name of ["group_updated", "group_locked", "group_ordered", "group_cancelled", "tick", "done"]) {
+      events.addEventListener(name, event => {
+        setStatus(JSON.parse((event as MessageEvent).data));
+        setError("");
+        if (name === "done") events.close();
+      });
+    }
     events.onerror = () => setError("Group updates are temporarily unavailable.");
     return () => events.close();
   }, [invite]);
@@ -175,6 +181,10 @@ function GeniePage({ token }: { token: string }) {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [inputMode, setInputMode] = useState<"text" | "voice">("text");
+  const transcriptConfidence = useRef<number | null>(null);
+  const [autoSendVoice, setAutoSendVoice] = useState(
+    () => localStorage.getItem("genie-voice-auto-send") === "true",
+  );
   const [voiceDisclosure, setVoiceDisclosure] = useState(() => localStorage.getItem("voice-disclosure") === "shown");
   const [speakReplies, setSpeakReplies] = useState(false);
   const [highValue, setHighValue] = useState(false);
@@ -267,12 +277,18 @@ function GeniePage({ token }: { token: string }) {
         messages[event.error] ?? `Voice recognition stopped (${event.error}). Check microphone access and try again.`,
       );
     };
+    transcriptConfidence.current = null;
     let finalTranscript = "";
     recognition.onresult = event => {
       let interimTranscript = "";
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index];
-        if (result.isFinal) finalTranscript += `${result[0].transcript} `;
+        if (result.isFinal) {
+          finalTranscript += `${result[0].transcript} `;
+          transcriptConfidence.current = Math.min(
+            transcriptConfidence.current ?? 1, result[0].confidence ?? 0,
+          );
+        }
         else interimTranscript += result[0].transcript;
       }
       const transcript = `${finalTranscript}${interimTranscript}`.trim();
@@ -281,6 +297,12 @@ function GeniePage({ token }: { token: string }) {
         setVoiceError("");
         setText(transcript);
         setInputMode("voice");
+        if (autoSendVoice && !interimTranscript && !/\p{N}/u.test(transcript)
+          && (transcriptConfidence.current ?? 0) >= 0.6) {
+          shouldListenRef.current = false;
+          recognition.stop();
+          void send(undefined, transcript);
+        }
       }
     };
     recognition.onend = () => {
@@ -315,11 +337,17 @@ function GeniePage({ token }: { token: string }) {
       setVoiceError("Could not start voice recognition. Check microphone access and try again.");
     }
   }
-  async function send(decision?: "approve" | "decline") {
+  async function send(decision?: "approve" | "decline", voiceTranscript?: string) {
+    const mode = voiceTranscript === undefined ? inputMode : "voice";
+    if (!decision && mode === "voice" && (transcriptConfidence.current ?? 0) < 0.6) {
+      setNotice(`I heard: “${text}”. Review it and press Send again to confirm.`);
+      if (!gatePending) setInputMode("text");
+      return;
+    }
     if (decision) setGatePending(false);
-    if (!decision && !text.trim()) return;
+    const outgoingText = voiceTranscript ?? text;
+    if (!decision && !outgoingText.trim()) return;
     setBusy(true);
-    const outgoingText = text;
     if (!decision) {
       setMessages(current => [...current, {role: "You", content: outgoingText}]);
     }
@@ -339,9 +367,10 @@ function GeniePage({ token }: { token: string }) {
         signal: controller.signal,
         headers: {"Authorization": `Bearer ${token}`, "Content-Type": "application/json"},
         body: JSON.stringify(decision ? {decision} : {
-          text,
+          text: outgoingText,
           ...(languageHint !== "auto" ? {language_hint: languageHint} : {}),
-          input_mode: inputMode,
+          input_mode: mode,
+          ...(mode === "voice" ? {transcript_confidence: transcriptConfidence.current ?? 0} : {}),
         }),
       });
       if (!response.ok) {
@@ -402,6 +431,10 @@ function GeniePage({ token }: { token: string }) {
       <option value="auto">Auto</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option>
     </select></label>
     <label className="check-label"><input type="checkbox" checked={speakReplies} onChange={event=>setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
+    {voiceSupported && <label className="check-label"><input type="checkbox" checked={autoSendVoice} onChange={event => {
+      setAutoSendVoice(event.target.checked);
+      localStorage.setItem("genie-voice-auto-send", String(event.target.checked));
+    }} /> Automatically send clear voice transcripts without numbers</label>}
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
       <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
         placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />{voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy} aria-label={listening ? "Stop voice input" : "Speak your request"}>{listening ? "●" : "🎙"}</button>}{busy ? <button type="button" onClick={()=>turnAbort.current?.abort()}>Stop</button> : <button disabled={!text.trim()}>Send</button>}

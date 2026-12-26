@@ -1400,6 +1400,8 @@ export interface components {
             language_hint?: string | null;
             /** Input Mode */
             input_mode?: string | null;
+            /** Transcript Confidence */
+            transcript_confidence?: number | null;
         };
         /** UserView */
         UserView: {

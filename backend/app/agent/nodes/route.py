@@ -26,8 +26,14 @@ async def route(state: GenieState) -> dict[str, Any]:
     observed = state.get("sniffed", {})
     slot = (state.get("pending_question") or {}).get("slot")
     branch = BRANCHES.get(str(action), "clarify")
+    if intent.get("modification") and state.get("cart_view", {}).get("items"):
+        branch = "cart_edit"
     if action == "confirm":
-        if observed.get("approval") == "approve" and slot in ("new_cart_ok", "confirm_cancel"):
+        if observed.get("approval") == "approve" and slot in (
+            "new_cart_ok",
+            "confirm_cancel",
+            "replacement_choice",
+        ):
             branch = slot
         else:
             branch = "stray_confirm"

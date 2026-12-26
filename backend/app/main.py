@@ -89,6 +89,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                 CatalogService(factory, cfg, clock),
                 GroupService(factory, cfg, clock),
                 SuggestionService(factory, clock),
+                CartService(factory, cfg, clock),
             ),
             ToolAuditService(factory),
         )
@@ -141,7 +142,6 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
 
     application.state.settings = cfg
     application.state.order_streams = {}
-    application.state.group_events = {}
     application.state.commerce_clock = CommerceClock()
     application.state.rate_limiter = RateLimiter()
 

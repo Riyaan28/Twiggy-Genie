@@ -154,7 +154,13 @@ class CartService:
                 else CartValidation(valid=True, violations=[], cart=CartView())
             )
 
-    async def apply(self, caller: CallerContext, data: AddItem) -> CartView:
+    async def apply(
+        self,
+        caller: CallerContext,
+        data: AddItem,
+        *,
+        replacement: tuple[str, int] | None = None,
+    ) -> CartView:
         if not 0 <= data.quantity <= MAX_QTY_PER_LINE or (data.mode == "add" and not data.quantity):
             raise AppError(ErrorCode.QUANTITY_INVALID)
         async with UnitOfWork(self.factory) as uow:
@@ -163,6 +169,21 @@ class CartService:
             repo = CommerceRepository(session, caller)
             cart = await repo.cart(lock=True)
             now = self.clock.now()
+            if replacement:
+                old_id, expected_version = replacement
+                if (
+                    cart is None
+                    or cart.version != expected_version
+                    or cart.updated_at <= now - timedelta(hours=24)
+                    or old_id == data.dish_id
+                    or not data.quantity
+                    or data.start_new_cart
+                ):
+                    raise AppError(ErrorCode.CONFIRMATION_STALE)
+                old_line = await session.get(CartItem, (cart.id, old_id))
+                if old_line is None:
+                    raise AppError(ErrorCode.DISH_NOT_FOUND)
+                await session.delete(old_line)
             if (
                 cart
                 and data.quantity

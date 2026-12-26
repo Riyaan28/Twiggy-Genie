@@ -10,7 +10,7 @@ from app.mcp.registry import ToolSpec
 from app.models.commerce import Order, OrderItem
 from app.schemas.auth import Contract
 from app.schemas.catalogue import DishSearchView, DishView
-from app.schemas.commerce import OrderView
+from app.schemas.commerce import AddItem, CartView, OrderView
 from app.schemas.groups import (
     GroupCreate,
     GroupCreateView,
@@ -24,8 +24,10 @@ from app.schemas.mcp import (
     GroupInput,
     GroupPreviewInput,
     PlaceGroupInput,
+    ReplaceCartInput,
     SearchInput,
 )
+from app.services.cart import CartService
 from app.services.catalogue import CatalogService
 from app.services.groups import GroupService
 from app.services.suggestions import SuggestionService
@@ -41,8 +43,17 @@ class UsualOrders(Contract):
 
 
 def genie_specs(
-    catalog: CatalogService, groups: GroupService, suggestions: SuggestionService
+    catalog: CatalogService,
+    groups: GroupService,
+    suggestions: SuggestionService,
+    carts: CartService,
 ) -> list[ToolSpec]:
+    async def replace(caller: CallerContext, data: ReplaceCartInput) -> CartView:
+        item = AddItem.model_validate(data.model_dump(exclude={"old_dish_id", "expected_version"}))
+        return await carts.apply(
+            caller, item, replacement=(data.old_dish_id, data.expected_version)
+        )
+
     async def recommend(caller: CallerContext, data: SearchInput) -> DishSearchView:
         result = await catalog.search(caller, data.model_dump(exclude_none=True))
         dishes = [d for r in result.restaurants for d in r.matching_dishes if d.eligible]
@@ -97,6 +108,14 @@ def genie_specs(
         return await groups.place(caller, data.group_id, data.confirmation_id, data.high_value_ack)
 
     return [
+        ToolSpec(
+            "replace_cart_item",
+            "Replace a cart line in one transaction.",
+            ReplaceCartInput,
+            CartView,
+            replace,
+            public=False,
+        ),
         ToolSpec(
             "get_recommendations",
             "Get contextual recommendations for the signed-in user.",

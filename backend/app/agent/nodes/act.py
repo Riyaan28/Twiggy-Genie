@@ -245,19 +245,51 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         }
     if branch == "checkout":
         return await preview(state, deps, cart, cap)
+    if branch == "replacement_choice":
+        updated = await deps.tool("replace_cart_item", pending["replacement"])
+        return {"cart_view": updated, "facts": {"cart": updated}, "pending_question": None}
     if branch == "new_cart_ok":
         target, quantity, cap = pending["target"], pending["quantity"], pending.get("cap")
     elif branch == "cart_edit":
-        if intent.get("action") == "replace_item":
-            options = await candidates(state, deps)
-            return {
-                "facts": {
-                    "question": "Choose a replacement dish before I change your cart.",
-                    "options": options,
+        modification = (intent.get("modification") or {}).get("kind")
+        if intent.get("action") == "replace_item" or modification:
+            lines = cart.get("items", [])
+            target = state.get("last_touched_dish_id")
+            if len(lines) == 1:
+                target = lines[0]["dish_id"]
+            old_line = next((line for line in lines if line["dish_id"] == target), None)
+            if not old_line:
+                return question("target_item", "Which cart item should I replace?")
+            menu = await deps.tool("get_menu", {"restaurant_id": cart["restaurant_id"]})
+            choices = [
+                dish
+                for dish in menu["dishes"]
+                if dish["id"] != target
+                and allowed(
+                    dish,
+                    stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet")),
+                    state.get("session_exclusions", set()),
+                )
+                and (modification != "cheaper" or dish["price"] < old_line["unit_price"])
+                and (modification != "less_spicy" or dish["spice_level"] < old_line["spice_level"])
+                and (modification != "more_spicy" or dish["spice_level"] > old_line["spice_level"])
+                and matches(dish["name"], intent.get("dish_terms", []))
+            ]
+            if not choices:
+                return {"facts": {"no_match": True}, "pending_question": None}
+            dish = min(choices, key=lambda item: (item["price"], item["id"]))
+            return question(
+                "replacement_choice",
+                f"Replace {old_line['name']} with {dish['name']}? Reply yes to swap.",
+                replacement={
+                    "dish_id": dish["id"],
+                    "old_dish_id": target,
+                    "quantity": old_line["quantity"],
+                    "expected_version": cart["version"],
+                    "mode": "add",
+                    "exclude_allergens": sorted(state.get("session_exclusions", set())),
                 },
-                "candidates": options,
-                "pending_question": {"slot": "replacement_choice"},
-            }
+            )
         target = selection(state)
         if target is None:
             raise AppError(ErrorCode.UNRESOLVED_REFERENCE)

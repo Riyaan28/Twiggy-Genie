@@ -25,10 +25,13 @@ from app.db.engine import create_engine_from_url
 from app.main import create_app
 from app.models.catalogue import Dish, Restaurant
 from app.models.identity import ApiToken, User, UserAllergen, UserProfile
+from app.schemas.commerce import AddItem
 from app.services.auth import AuthService
 from app.services.cart import CartService
 from app.services.catalogue import CatalogService
 from app.services.confirmation import ConfirmationService
+from app.services.conversations import ConversationService
+from app.services.groups import GroupService
 from app.services.orders import OrderService
 from app.services.profile import ProfileService
 
@@ -546,6 +549,86 @@ async def test_order_catch_up_and_stream_replay(auth_harness: Harness) -> None:
     assert (await h.client.get("/api/orders", headers=headers)).json()["orders"][0][
         "status"
     ] == "DELIVERED"
+
+
+async def test_group_replay_survives_service_recreation(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    created = await h.client.post("/api/groups", headers=headers, json={"restaurant_id": "R001"})
+    assert created.status_code == 201, created.text
+    group = created.json()
+    invite = group["join_url"].rsplit("/", 1)[-1]
+    first = GroupService(h.factory, h.service.settings)
+    _, initial = await first.replay_events(invite, 0)
+    assert len(initial) == 1
+    added = await h.client.post(
+        f"/api/g/{invite}/items",
+        headers={"X-Participant-Secret": group["participant_secret"]},
+        json={"dish_id": "D0001"},
+    )
+    assert added.status_code == 204, added.text
+    _, changed = await first.replay_events(invite, initial[0][0])
+    assert len(changed) == 1
+    assert (
+        await h.client.post(f"/api/groups/{group['group_id']}/cancel", headers=headers)
+    ).status_code == 204
+    restarted = GroupService(h.factory, h.service.settings)
+    snapshot, replay = await restarted.replay_events(invite, initial[0][0])
+    assert replay[0] == changed[0]
+    total = replay[0][1]["total"]
+    assert isinstance(total, int) and total > 0
+    assert snapshot["status"] == replay[-1][1]["status"] == "CANCELLED"
+
+
+async def test_cart_replacement_rolls_back_and_checks_version(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    caller = await h.service.tokens.verify(headers["Authorization"].split()[1])
+    service = CartService(h.factory, h.service.settings, h.clock)
+    cart = await service.apply(caller, AddItem.model_validate({"dish_id": "D0001"}))
+    with pytest.raises(AppError):
+        await service.apply(
+            caller,
+            AddItem.model_validate({"dish_id": "D0002"}),
+            replacement=("D0001", cart.version),
+        )
+    assert (await service.view(caller)).cart.items[0].dish_id == "D0001"
+    with pytest.raises(AppError) as stale:
+        await service.apply(
+            caller,
+            AddItem.model_validate({"dish_id": "D0003"}),
+            replacement=("D0001", cart.version - 1),
+        )
+    assert stale.value.code == ErrorCode.CONFIRMATION_STALE
+    updated = await service.apply(
+        caller,
+        AddItem.model_validate({"dish_id": "D0003"}),
+        replacement=("D0001", cart.version),
+    )
+    assert [line.dish_id for line in updated.items] == ["D0003"]
+
+
+async def test_low_confidence_voice_cannot_resume_checkout(auth_harness: Harness) -> None:
+    h = auth_harness
+    headers, _ = await h.signup()
+    caller = await h.service.tokens.verify(headers["Authorization"].split()[1])
+    service = ConversationService(h.factory, None, None, None)
+    conversation = await service.create(caller, "Voice test")
+    async with h.factory.begin() as session:
+        from app.models.agent import Conversation
+
+        row = await session.get(Conversation, conversation.id)
+        assert row is not None
+        row.gate_pending = True
+    events = [
+        event
+        async for event in service.stream_turn(
+            caller, conversation.id, "yes", None, None, "voice", 0.4
+        )
+    ]
+    assert [name for name, _ in events] == ["token", "done"]
+    assert (await service.get(caller, conversation.id)).gate_pending
+    assert not await service.messages(caller, conversation.id)
 
 
 async def test_confirmation_threshold_missing_and_fabricated(auth_harness: Harness) -> None:

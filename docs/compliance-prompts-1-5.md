@@ -50,3 +50,15 @@ Local checks passed with 29 focused security and agent tests, 4 frontend tests, 
 | 35–36 Contracts/resume | Partial | Strict schemas, confirmation format, canonical group outputs and preview restoration implemented; full contract suite delegated to CI. |
 
 Full SRS compliance is not established by this report. Remaining partial rows must pass their acceptance checks before they can be marked complete.
+
+## Follow-up verification
+
+| Requirement | Status | Modified files | Test evidence |
+| --- | --- | --- | --- |
+| Atomic cart replacement | Complete | `agent/nodes/act.py`, `agent/nodes/route.py`, `services/cart.py`, `mcp/tools_genie.py` | PostgreSQL integration tests verify guarded replacement, rollback on an ineligible dish and rejection of stale cart versions. |
+| Low-confidence voice safety | Complete | `services/conversations.py`, `api/routers/conversations.py`, `frontend/src/App.tsx` | PostgreSQL integration test verifies read-back leaves a pending gate untouched. Local live API smoke test returned a read-back without a tool event. |
+| Group SSE replay after service recreation | Complete | `services/groups.py`, `api/routers/groups.py`, `0004_group_stream_events.py` | PostgreSQL integration test recreates the service and retrieves a previously observed update by cursor. The journal retains the last 100 observed snapshots per group. |
+| Live weather and Genie recommendation | Complete | Existing suggestion service and Genie graph | Local application smoke test returned live Open-Meteo context and Groq-backed recommendation cards through SSE. |
+| Production browser acceptance | Pending | — | The public Render readiness endpoint returned HTTP 502. Local API verification is recorded separately. |
+
+The follow-up adds a PostgreSQL table beyond the Chapter 11 baseline to persist public group snapshots. Observed snapshots survive process restarts. Changes between polls can be represented by one snapshot. Full production browser, microphone and accessibility acceptance and the complete security matrix remain open.

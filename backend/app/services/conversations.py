@@ -123,8 +123,41 @@ class ConversationService:
         decision: str | None,
         language_hint: str | None,
         input_mode: str | None,
+        transcript_confidence: float | None = None,
     ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         conversation = await self.get(caller, conversation_id)
+        if input_mode == "voice" and (transcript_confidence or 0) < 0.6:
+            yield "token", {"text": f"I heard: ‘{text or ''}’. Is that right? Review and send it."}
+            yield "done", {}
+            return
+        if input_mode == "voice" and decision:
+            raise AppError(ErrorCode.GATE_VIOLATION)
+        if input_mode == "voice" and conversation.gate_pending:
+            spoken = (text or "").strip().casefold()
+            if spoken in {"no", "decline", "nahi", "nahin"}:
+                decision = "decline"
+            elif spoken in {
+                "yes",
+                "yes please",
+                "confirm",
+                "place it",
+                "place the order",
+                "haan",
+                "haan karo",
+            }:
+                pending = await self.pending_preview(caller, conversation_id)
+                if not pending or pending["preview"]["requires_high_value_ack"]:
+                    yield (
+                        "token",
+                        {"text": "Please use the confirmation button on the order preview."},
+                    )
+                    yield "done", {}
+                    return
+                decision = "approve"
+            else:
+                yield "token", {"text": "Review the pending order or tap Decline to change it."}
+                yield "done", {}
+                return
         if decision and not conversation.gate_pending:
             raise AppError(ErrorCode.NO_PENDING_PREVIEW)
         graph_input: Any = (

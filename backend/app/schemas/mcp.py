@@ -89,3 +89,8 @@ class GroupPreviewResult(PreviewView):
 
 class PlaceGroupInput(PlaceInput, GroupInput):
     pass
+
+
+class ReplaceCartInput(AddInput):
+    old_dish_id: str = Field(pattern=r"^D[0-9]{4}$")
+    expected_version: StrictInt = Field(ge=0)

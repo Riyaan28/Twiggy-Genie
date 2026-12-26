@@ -62,9 +62,11 @@ def quantity_word(text: str) -> int | None:
     if match:
         value = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}.get(match[1])
         return value if value is not None else int(match[1])
-    for word, value in QUANTITIES.items():
-        if word in normalized.split() or word in normalized:
-            return value
+    normalized = re.sub(r"\b(?:bhej|mangwa|dikha|bata|kar|hata|rehne)\s+do\b", "", normalized)
+    for word in normalized.split():
+        token = word.strip(",.!?।")
+        if token in QUANTITIES:
+            return QUANTITIES[token]
     return None
 
 

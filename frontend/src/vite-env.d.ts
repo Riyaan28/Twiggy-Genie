@@ -6,7 +6,7 @@ interface SpeechRecognitionEvent extends Event {
     length: number;
     [index: number]: {
       isFinal: boolean;
-      [index: number]: { transcript: string };
+      [index: number]: { transcript: string; confidence?: number };
     };
   };
 }
