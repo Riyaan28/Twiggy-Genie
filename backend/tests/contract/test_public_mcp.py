@@ -117,7 +117,7 @@ async def test_public_mcp_and_private_gateway(monkeypatch: pytest.MonkeyPatch) -
                     gateway = app.state.tool_gateway
                     assert isinstance(gateway, InMemoryMcpGateway)
                     fallback = RegistryGateway(app.state.tool_registry)
-                    assert len(app.state.tool_registry.tools(public=False)) == 13
+                    assert len(app.state.tool_registry.tools(public=False)) == 14
 
                     async def call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                         result = await client.call_tool(name, args)
@@ -188,7 +188,7 @@ async def test_public_mcp_and_private_gateway(monkeypatch: pytest.MonkeyPatch) -
                             },
                             caller,
                         )
-                    assert deferred.value.code == "GATEWAY_DEGRADED"
+                    assert deferred.value.code == "NOT_FOUND"
                     confirmation = (await call("preview_order", {}))["confirmation_id"]
                     order = await call("place_order", {"confirmation_id": confirmation})
                     assert (await call("track_order", {"order_id": order["order_id"]}))[
