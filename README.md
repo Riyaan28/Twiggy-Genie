@@ -27,10 +27,6 @@ Ordering in natural language is convenient, but an assistant can misread a const
 - Contextual suggestions ranked by time, preferences, and best-effort Open-Meteo weather data.
 - Deterministic fake/replay evaluation and optional live REST/MCP evaluation modes.
 
-## Screenshots and demo
-
-Product screenshots are not currently checked into the repository. Add current UI captures here when available; the images under [`docs/reference/`](docs/reference/) are source-brief material, not product screenshots.
-
 ## System at a glance
 
 ```mermaid
@@ -126,12 +122,7 @@ The Python compatibility range is defined in [`backend/pyproject.toml`](backend/
 ├── data/twiggy_genie_v1/           Original JSON/CSV catalogue and intent fixtures
 ├── deployment/start.sh             Migrate, seed, then start one Uvicorn worker
 ├── diagrams/                       Mermaid source diagrams accompanying the SRS
-├── docs/
-│   ├── Twiggy_Genie_W5_Complete_SRS.md
-│   ├── deployment.md, deviations.md, progress.md
-│   ├── eval/                       Evaluation plan and checked-in result
-│   ├── reference/                  Source-brief images
-│   └── third-party-notices.md
+├── docs/                           Requirements, deployment, evaluation and project records
 ├── frontend/
 │   ├── public/                     Static public assets and brand assets
 │   ├── src/
@@ -306,8 +297,6 @@ The configured hosting target is a Render Docker web service with an external Po
 - Rate limiting and some stream coordination are process-local; deployment is intentionally configured for one Uvicorn worker. Multi-instance scaling requires shared coordination.
 - Render/Neon deployment and provider-backed acceptance remain unverified; see [`docs/progress.md`](docs/progress.md) and [`docs/deviations.md`](docs/deviations.md).
 
-## Contributing, source specification, and license
+## Project references
 
-The source specification is [`docs/Twiggy_Genie_W5_Complete_SRS.md`](docs/Twiggy_Genie_W5_Complete_SRS.md). [`docs/progress.md`](docs/progress.md) records implementation evidence and outstanding work; [`docs/deviations.md`](docs/deviations.md) records decisions and conflicts. There is no repository-level `CONTRIBUTING.md` or `LICENSE` file, so no project-wide contribution policy or license is asserted here. Third-party attribution currently recorded by the repository is in [`docs/third-party-notices.md`](docs/third-party-notices.md).
-
-For changes, keep pull requests focused, add or update tests for behavior changes, and update the directly related documentation.
+Requirements, deployment instructions, evaluation results, and implementation records are maintained in [`docs/`](docs/). Third-party attribution is listed in [`docs/third-party-notices.md`](docs/third-party-notices.md).

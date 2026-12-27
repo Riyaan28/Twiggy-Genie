@@ -1,6 +1,6 @@
 # Twiggy Genie — Architecture
 
-This document describes the **implemented repository**, not every target in the source specification. The application source is authoritative for runtime behavior; the [SRS](docs/Twiggy_Genie_W5_Complete_SRS.md) describes requirements, while [progress](docs/progress.md) and [deviations](docs/deviations.md) record implementation evidence and known gaps. The top-level [README](README.md) is the onboarding guide.
+This document describes the **implemented repository**, not every target in the source specification. The application source is authoritative for runtime behavior; source requirements, implementation evidence, and known deviations are kept in [`docs/`](docs/). The top-level [README](README.md) is the onboarding guide.
 
 ## 1. System overview
 
@@ -88,23 +88,23 @@ The private MCP server is not mounted at an HTTP path. The public server and Gen
 sequenceDiagram
   autonumber
   participant User
-  participant SPA as React SPA
-  participant API as FastAPI router
-  participant Auth as TokenService
-  participant Service as Domain service
-  participant DB as PostgreSQL
+  participant SPA
+  participant API
+  participant Auth
+  participant Service
+  participant DB
 
-  User->>SPA: Navigate, search, edit cart, or submit
-  SPA->>API: JSON request with Authorization: Bearer
+  User->>SPA: Choose an action
+  SPA->>API: Send JSON request with bearer token
   API->>Auth: Verify token and scope
-  Auth->>DB: Look up token hash and expiry/revocation
-  DB-->>Auth: Token row / no match
-  Auth-->>API: CallerContext
-  API->>Service: Validated request plus caller
-  Service->>DB: Scoped reads / transaction writes
-  DB-->>Service: Current domain state
-  Service-->>API: Typed result or AppError
-  API-->>SPA: JSON response and X-Request-ID
+  Auth->>DB: Look up token hash
+  DB-->>Auth: Token record or no match
+  Auth-->>API: Return caller identity
+  API->>Service: Send validated request and caller
+  Service->>DB: Read or update caller-owned data
+  DB-->>Service: Return current state
+  Service-->>API: Return result or application error
+  API-->>SPA: Return JSON and request ID
   SPA-->>User: Render server result
 ```
 
@@ -211,28 +211,28 @@ REST and public MCP use opaque bearer tokens. Signup/login use Argon2id password
 ```mermaid
 sequenceDiagram
   autonumber
-  participant Client as Browser or MCP client
-  participant Adapter as REST dependency or MCP verifier
-  participant Token as TokenService
-  participant DB as PostgreSQL
-  participant Service as Domain service
-  participant Repo as Scoped query
+  participant Client
+  participant Adapter
+  participant Token
+  participant DB
+  participant Service
+  participant Repo
 
-  Client->>Adapter: Authorization: Bearer token
+  Client->>Adapter: Send bearer token
   Adapter->>Token: Verify token and required scope
-  Token->>DB: Lookup HMAC token hash
-  DB-->>Token: Kind, scopes, expiry, revocation
+  Token->>DB: Look up token hash
+  DB-->>Token: Return token status and scopes
   alt Invalid, expired, revoked, or missing scope
     Token-->>Adapter: Authentication/authorization error
     Adapter-->>Client: Safe error response
   else Valid
-    Token-->>Adapter: CallerContext(user_id, token_id, kind, scopes)
-    Adapter->>Service: Call with CallerContext
-    Service->>Repo: Query owned resource
-    Repo->>DB: Filter by caller identity
-    DB-->>Repo: Owned rows only
-    Repo-->>Service: Domain state
-    Service-->>Client: Result
+    Token-->>Adapter: Return verified caller identity
+    Adapter->>Service: Call service as verified caller
+    Service->>Repo: Query caller-owned resource
+    Repo->>DB: Filter by caller
+    DB-->>Repo: Return owned records
+    Repo-->>Service: Return domain state
+    Service-->>Client: Return result
   end
 ```
 
@@ -244,33 +244,33 @@ Ownership is enforced in service/query paths, not by a client-supplied `user_id`
 sequenceDiagram
   autonumber
   participant Customer
-  participant SPA as React SPA or Genie
-  participant API as REST router or MCP registry
-  participant Cart as CartService and eligibility policy
-  participant Confirm as ConfirmationService
-  participant Order as OrderService
-  participant DB as PostgreSQL
+  participant SPA
+  participant API
+  participant Cart
+  participant Confirm
+  participant Order
+  participant DB
 
-  Customer->>SPA: Select dish / request food
-  SPA->>API: Add or set cart line
-  API->>Cart: Validate caller, dish, quantity, restaurant, restrictions
-  Cart->>DB: Lock/update cart and cart_items; increment version
-  DB-->>Cart: Committed cart
-  Cart-->>SPA: Cart view
-  Customer->>SPA: Request preview
-  SPA->>API: POST /api/orders/preview (or preview_order tool)
-  API->>Confirm: Recheck current cart and eligibility
-  Confirm->>DB: Persist expiring confirmation bound to cart version and snapshot hash
-  DB-->>Confirm: Confirmation record
-  Confirm-->>SPA: Preview and confirmation_id
-  SPA-->>Customer: Show price, items, ETA, warnings
-  Customer->>SPA: Explicit approval (+ high-value acknowledgement when required)
-  SPA->>API: Place using confirmation_id
-  API->>Order: Atomically claim confirmation
-  Order->>DB: Lock owner/cart; revalidate snapshot; consume confirmation; create order/items/event
-  DB-->>Order: Transaction committed
-  Order-->>SPA: Order view
-  SPA-->>Customer: Tracking page
+  Customer->>SPA: Select a dish
+  SPA->>API: Add item to cart
+  API->>Cart: Validate caller, item, quantity, and restrictions
+  Cart->>DB: Update cart and increment version
+  DB-->>Cart: Return saved cart
+  Cart-->>SPA: Return cart view
+  Customer->>SPA: Request order preview
+  SPA->>API: Request preview
+  API->>Confirm: Recheck cart and eligibility
+  Confirm->>DB: Save expiring confirmation for cart snapshot
+  DB-->>Confirm: Return confirmation record
+  Confirm-->>SPA: Return preview and confirmation
+  SPA-->>Customer: Show price, items, ETA, and warnings
+  Customer->>SPA: Explicitly approve the order
+  SPA->>API: Submit confirmation
+  API->>Order: Claim confirmation atomically
+  Order->>DB: Revalidate cart and create order in one transaction
+  DB-->>Order: Confirm transaction
+  Order-->>SPA: Return order view
+  SPA-->>Customer: Show tracking page
 ```
 
 ### 5.1 Catalogue and safety decisions
@@ -315,37 +315,37 @@ sequenceDiagram
   autonumber
   participant Host
   participant Guest
-  participant UI as GroupOrdering UI
-  participant API as groups router
-  participant Group as GroupService
-  participant Policy as Eligibility policy
-  participant DB as PostgreSQL
+  participant UI
+  participant API
+  participant Group
+  participant Policy
+  participant DB
 
-  Host->>UI: Choose restaurant and start group
-  UI->>API: POST /api/groups with bearer token
-  API->>Group: Create group for verified host
-  Group->>DB: Store group, host participant, invite-token hash
-  DB-->>Group: Group ID and expiry
-  Group-->>UI: Group ID and one-time join_url
+  Host->>UI: Choose restaurant and create group
+  UI->>API: Create group as authenticated host
+  API->>Group: Create group
+  Group->>DB: Save group, host, and invite-token hash
+  DB-->>Group: Return group ID and expiry
+  Group-->>UI: Return group ID and join link
   Host-->>Guest: Share invite link
-  Guest->>API: POST /api/g/{token}/join (optional account bearer)
-  API->>Group: Validate invite, status, capacity, membership
-  Group->>DB: Store participant and participant-secret hash
-  DB-->>Guest: Participant credentials / account membership
-  Guest->>API: Add or set own group items
-  API->>Group: Resolve participant and current menu item
-  Group->>Policy: Check this participant's diet/allergens
-  Policy-->>Group: Eligible or blocked
-  Group->>DB: Lock group, enforce version/cap, persist line
-  DB-->>Group: Updated group
-  Group-->>Guest: Own update result
-  Host->>API: Preview group with expected version
-  API->>Group: Revalidate all lines and group limits; lock version
-  Group->>DB: Issue group-bound confirmation
-  Host->>API: Place using confirmation and acknowledgement
+  Guest->>API: Join using invite
+  API->>Group: Validate invite, capacity, and membership
+  Group->>DB: Save participant and secret hash
+  DB-->>Guest: Return participant credentials
+  Guest->>API: Add own group items
+  API->>Group: Validate participant and menu item
+  Group->>Policy: Check participant restrictions
+  Policy-->>Group: Return eligibility result
+  Group->>DB: Save item and increment group version
+  DB-->>Group: Return updated group
+  Group-->>Guest: Return update result
+  Host->>API: Request group preview
+  API->>Group: Revalidate items and group version
+  Group->>DB: Save group confirmation
+  Host->>API: Place order with confirmation
   API->>Group: Consume confirmation and create merged order
-  Group->>DB: Atomic placement and group/order linkage
-  DB-->>Host: Order view
+  Group->>DB: Save order and group linkage
+  DB-->>Host: Return order view
 ```
 
 ### 6.1 Roles and group rules
@@ -365,28 +365,28 @@ SSE is used for server-to-client updates. There is no WebSocket service or broke
 ```mermaid
 sequenceDiagram
   autonumber
-  participant Member as Authenticated member
+  participant Member
   participant Browser
-  participant API as Shared-cart SSE router
-  participant Group as GroupService
-  participant DB as PostgreSQL
-  participant Signal as In-process cart signal
+  participant API
+  participant Group
+  participant DB
+  participant Signal
 
-  Browser->>API: GET /api/groups/{id}/shared-cart/events with bearer
+  Browser->>API: Open authenticated shared-cart stream
   API->>Group: Verify group membership
-  Group->>DB: Read current group/cart snapshot
-  DB-->>Browser: Initial shared_cart event with version
-  Member->>API: POST /api/groups/{id}/items with expected_version and operation_id
+  Group->>DB: Read current cart snapshot
+  DB-->>Browser: Send initial snapshot and version
+  Member->>API: Submit a cart change
   API->>Group: Authorize member and validate change
-  Group->>DB: Lock group; apply idempotent mutation; increment version; commit
+  Group->>DB: Save change and increment version
   Group->>Signal: Notify local stream listeners
-  Signal-->>API: Wake stream to re-read
-  API->>DB: Fetch newest authorized snapshot
-  DB-->>Browser: shared_cart event with newer version
-  Note over API,DB: Periodic DB reads recover events missed during disconnects
-  Browser->>API: Reconnect
+  Signal-->>API: Wake stream to read again
+  API->>DB: Read latest authorized snapshot
+  DB-->>Browser: Send updated snapshot
+  Note over API,DB: Database reads recover missed notifications
+  Browser->>API: Reconnect to stream
   API->>DB: Read current snapshot
-  DB-->>Browser: Full latest snapshot replaces missed revisions
+  DB-->>Browser: Send full latest snapshot
 ```
 
 There are two related group streams:
@@ -450,30 +450,30 @@ The turn endpoint emits events including `progress`, `tool_result`, `preview`, `
 ```mermaid
 sequenceDiagram
   autonumber
-  participant Client as External MCP client
-  participant HTTP as /mcp SDK transport
-  participant Verify as StaticTokenVerifier
-  participant Token as TokenService
-  participant Registry as ToolRegistry
-  participant Service as Commerce service
-  participant DB as PostgreSQL
-  participant Graph as Genie graph
-  participant Gateway as In-memory MCP gateway
+  participant Client
+  participant HTTP
+  participant Verify
+  participant Token
+  participant Registry
+  participant Service
+  participant DB
+  participant Graph
+  participant Gateway
 
-  Client->>HTTP: initialize / tools/list / tools/call
-  HTTP->>Verify: Check bearer token and mcp scope
+  Client->>HTTP: Initialize and request tools
+  HTTP->>Verify: Check bearer token and MCP scope
   Verify->>Token: Verify opaque token
-  Token->>DB: Verify HMAC hash, expiry, revocation
-  DB-->>Token: Token record
-  Token-->>HTTP: SDK AccessToken
-  HTTP->>Registry: Validate tool name and Pydantic input
-  Registry->>Service: Invoke handler with CallerContext
-  Service->>DB: Caller-scoped operation
-  DB-->>Service: Domain result
-  Service-->>Registry: Typed Pydantic output
-  Registry-->>Client: structuredContent and text result
+  Token->>DB: Check token hash, expiry, and revocation
+  DB-->>Token: Return token record
+  Token-->>HTTP: Return verified access token
+  HTTP->>Registry: Validate tool name and input
+  Registry->>Service: Invoke handler as caller
+  Service->>DB: Run caller-scoped operation
+  DB-->>Service: Return domain result
+  Service-->>Registry: Return validated output
+  Registry-->>Client: Return tool result
   Graph->>Gateway: Call private Genie tool
-  Gateway->>Registry: Same validation and handler path
+  Gateway->>Registry: Use shared validation and handler
 ```
 
 The public SDK application uses stateless Streamable HTTP at `/mcp`, protected-resource metadata, required `mcp` scope, and Host/Origin checks. Tokens are pre-issued session, personal, or evaluation credentials; there is no OAuth authorization server or OAuth login endpoint. The additional `/.well-known/oauth-protected-resource/mcp` route is a metadata alias, not an OAuth token endpoint.
