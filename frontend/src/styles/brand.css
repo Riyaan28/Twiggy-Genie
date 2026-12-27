@@ -1,0 +1,8 @@
+.brand-asset { display: inline-grid; flex: none; width: 2.35rem; height: 2.35rem; vertical-align: middle; }
+.brand-asset img { width: 100%; height: 100%; }
+.brand-asset-dark, [data-theme="dark"] .brand-asset-default { display: none; }
+[data-theme="dark"] .brand-asset-dark { display: block; }
+.app-nav .brand-asset { width: 1.1rem; height: 1.1rem; }
+.genie-top .brand-asset { width: clamp(2.5rem, 6vw, 3.35rem); height: auto; aspect-ratio: 1; }
+.genie-welcome .brand-asset { width: 3.45rem; height: 3.45rem; margin-bottom: var(--space-2); }
+.genie-message .brand-asset { width: 1.95rem; height: 1.95rem; }

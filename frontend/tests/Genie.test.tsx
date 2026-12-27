@@ -11,7 +11,7 @@ describe("Genie streaming UI", () => {
     const body = new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(
-          'event: message\ndata: {"text":"I found a preview."}\n\nevent: interrupt\ndata: {"kind":"approval","preview":{"total":343}}\n\nevent: done\ndata: {}\n\n',
+          'event: message\ndata: {"text":"I found a preview. **Review this.**"}\n\nevent: interrupt\ndata: {"kind":"approval","preview":{"total":343}}\n\nevent: done\ndata: {}\n\n',
         ));
         controller.close();
       },
@@ -19,6 +19,7 @@ describe("Genie streaming UI", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
       if(path === "/api/me/profile") return Response.json({profile:{diet:"veg",city:"Pune"}});
+      if (path === "/api/cart") return Response.json({items: [], total: 0, version: 0});
       if (path === "/api/conversations") return new Response(JSON.stringify({id: "conv-1"}), {status: 201});
       return new Response(body, {status: 200, headers: {"Content-Type": "text/event-stream"}});
     }));
@@ -26,6 +27,7 @@ describe("Genie streaming UI", () => {
     fireEvent.change(screen.getByLabelText("Message"), {target: {value: "dosa"}});
     fireEvent.click(screen.getByRole("button", {name: "Send"}));
     expect(await screen.findByText(/I found a preview/)).toBeInTheDocument();
+    expect(screen.getByText("Review this.", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText(/Total ₹343/)).toBeInTheDocument();
     expect(screen.getByRole("button", {name: "Approve"})).toBeInTheDocument();
   });

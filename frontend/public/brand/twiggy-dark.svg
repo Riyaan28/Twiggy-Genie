@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Twiggy</title>
+  <rect fill="#f89980" width="64" height="64" rx="17"/>
+  <path fill="#381c15" d="M10 20h27c7 0 13 3 17 9-4 6-10 9-17 9h-5l-7 11h-9l8-16H13l3-6h15l3-5H10z"/>
+  <path fill="#f89980" d="M39 26h5l4 3-4 3h-5l4-3z"/>
+</svg>

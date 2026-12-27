@@ -1,0 +1,135 @@
+.preferences { max-width: 62rem; margin-inline: auto; }
+.preferences-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 9rem;
+  margin-bottom: var(--space-6);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--accent);
+}
+.preferences-heading h1 { font-size: clamp(1.7rem, 5vw, 2.85rem); }
+.preferences-heading p { color: var(--muted-foreground); }
+.preferences-illustration {
+  width: clamp(5rem, 19vw, 10rem);
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-card);
+  background: var(--soft) url("../assets/preference-ingredients.webp") center / cover no-repeat;
+}
+.preferences .preferences-panel {
+  padding: clamp(.85rem, 3vw, 1.35rem);
+  margin: 0 0 var(--space-6);
+  box-shadow: var(--shadow-sm);
+}
+.preferences-panel legend { font-size: 1.075rem; }
+.preferences-description {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: .875rem;
+}
+.preferences-description svg { flex: none; color: var(--brand-text); }
+.diet-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+}
+.allergen-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.preferences .preference-option {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: .6rem .75rem;
+  min-height: 2.75rem;
+  color: var(--ink);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color .16s, border-color .16s, box-shadow .16s;
+}
+.preferences .diet-option { flex-direction: column; align-items: flex-start; padding: .8rem; }
+.preference-option input {
+  position: absolute;
+  top: .75rem;
+  left: .75rem;
+  opacity: 0;
+}
+.preference-option:hover { background: var(--soft); box-shadow: var(--shadow-sm); }
+.preference-option:has(input:checked) {
+  border-color: var(--brand-text);
+  background: var(--accent);
+}
+.preference-option:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
+.preference-icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: .6rem;
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.allergen-option > svg:first-of-type { color: var(--muted-foreground); }
+.preference-indicator {
+  flex: none;
+  color: var(--brand-text);
+  opacity: 0;
+  transform: scale(.75);
+  transition: opacity .16s, transform .16s;
+}
+.diet-option .preference-indicator { position: absolute; top: .85rem; right: .85rem; }
+.preference-option:has(input:checked) .preference-indicator { opacity: 1; transform: scale(1); }
+.preference-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.preference-fields label { min-width: 0; margin: 0; }
+.preference-address { grid-column: 1 / -1; }
+.preference-field { position: relative; }
+.preference-field svg {
+  position: absolute;
+  inset: 50% auto auto .8rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.preference-field :is(input, select) { width: 100%; padding-left: 2.35rem; }
+.preferences-spice { color: var(--muted-foreground); font-size: .875rem; }
+.preferences-spice svg { display: inline-block; vertical-align: -.2em; margin-right: var(--space-1); }
+.preferences-spice a { font-weight: 650; text-decoration: underline; text-underline-offset: .16em; }
+.preferences-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: var(--space-6);
+}
+.preferences-actions p { flex: 1 1 12rem; color: var(--muted-foreground); }
+.preferences-actions p:empty { display: none; }
+.preferences-save { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+dialog[open]:has(> .preferences) {
+  width: min(100%, 58rem);
+  max-width: none;
+  padding: clamp(.75rem, 3vw, 1.5rem);
+}
+@media (max-width: 34rem) {
+  .preferences-heading { gap: var(--space-2); }
+  .preferences-illustration { width: 4.25rem; }
+  .diet-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .preference-fields { grid-template-columns: minmax(0, 1fr); }
+  .preferences-save { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preferences .preference-option, .preference-indicator { transition: none; }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Twiggy",
+  "short_name": "Twiggy",
+  "icons": [
+    { "src": "/brand/twiggy.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,149 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  width: min(100%, 68rem);
+  margin: clamp(1.5rem, 5vh, 3.5rem) auto 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.auth-art {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  min-height: 36rem;
+  padding: clamp(1.5rem, 4.5vw, 3.5rem);
+  background: #30201d;
+  color: #fff4e9;
+}
+.auth-art-photo, .auth-art::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.auth-art-photo {
+  background: url("../assets/auth-tandoori.webp") center 58% / cover no-repeat;
+  animation: auth-pan 22s ease-in-out infinite alternate;
+}
+.auth-art::after {
+  content: "";
+  background: linear-gradient(180deg, #1f1210eb 0%, #1f12109c 32%, transparent 65%);
+}
+@keyframes auth-pan {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.09) translateY(-1%); }
+}
+.auth-art-copy p {
+  margin-bottom: var(--space-3);
+  font-size: clamp(2.2rem, 4.4vw, 4rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -.055em;
+}
+.auth-art-copy span { display: block; max-width: 27ch; color: #fae6da; }
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  gap: var(--space-4);
+  padding: clamp(1.5rem, 5vw, 4rem);
+}
+.auth-heading { margin-bottom: var(--space-2); }
+.auth-heading h1 { font-size: clamp(2rem, 4vw, 2.8rem); }
+.auth-heading p, .auth-switch { color: var(--muted-foreground); }
+.auth-form label { margin-bottom: var(--space-1); color: var(--ink); }
+.auth-field { position: relative; color: var(--muted-foreground); }
+.auth-field > svg {
+  position: absolute;
+  top: 50%;
+  left: .875rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.auth-field input {
+  width: 100%;
+  min-height: 3rem;
+  padding-left: 2.65rem;
+  transition: border-color .16s, box-shadow .16s;
+}
+.auth-field input:hover { border-color: var(--brand-text); }
+.auth-field input:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 23%, transparent);
+}
+.auth-field:focus-within { color: var(--brand-text); }
+.auth-field input:user-invalid { border-color: var(--destructive); }
+.auth-password input { padding-right: 3rem; }
+.auth-visibility {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.auth-form small { display: block; margin-top: var(--space-1); }
+.auth-error {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--destructive) 40%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--destructive) 8%, var(--surface));
+  color: var(--destructive);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.auth-error svg { flex: none; margin-top: .1rem; }
+.auth-submit {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  margin-top: var(--space-1);
+}
+.auth-submit:disabled { cursor: wait; }
+.auth-spinner { animation: auth-spin 1s linear infinite; }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+.auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-1);
+  font-size: .875rem;
+}
+.auth-switch button {
+  border-color: transparent;
+  padding-inline: var(--space-2);
+  background: transparent;
+  color: var(--brand-text);
+}
+
+@media (max-width: 48rem) {
+  .auth-layout { grid-template-columns: 1fr; max-width: 32rem; }
+  .auth-art { min-height: 12rem; }
+  .auth-art-photo { background-position: center 58%; }
+  .auth-art::after { background: linear-gradient(90deg, #1f1210f5, #1f121060 80%); }
+  .auth-art-copy p { font-size: 2rem; }
+  .auth-art-copy span { font-size: .875rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-art-photo, .auth-spinner { animation: none; }
+  .auth-field input { transition: none; }
+}

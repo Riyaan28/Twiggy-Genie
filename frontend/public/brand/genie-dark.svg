@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Genie AI</title>
+  <rect fill="#e7b8de" width="64" height="64" rx="17"/>
+  <path fill="#3e243b" d="M14 30c2-8 8-14 17-15l3 7c-7 0-13 5-13 12s5 12 12 12c6 0 10-3 12-8H30l4-7h20c0 12-9 22-21 22S12 44 12 34l2-4z"/>
+  <path fill="#9a412a" d="M43 11c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9z"/>
+</svg>

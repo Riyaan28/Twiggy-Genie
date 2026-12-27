@@ -1,0 +1,120 @@
+.commerce-page { max-width: 72rem; margin-inline: auto; }
+.commerce-heading, .order-card-heading, .order-card-actions, .order-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.commerce-heading { margin-bottom: var(--space-6); }
+.commerce-heading p, .order-card-heading p, .cart-line-copy p, .settings-card p { color: var(--muted-foreground); }
+.commerce-heading a, .settings-card a, .order-card-actions a, .commerce-back,
+.commerce-inline, .commerce-action, .cart-summary p {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.commerce-back { margin-bottom: var(--space-4); }
+.commerce-panel, .commerce-notice, .commerce-loading {
+  padding: clamp(1rem, 3vw, 1.6rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.commerce-panel h2 { margin-bottom: var(--space-3); }
+.commerce-notice { display: grid; gap: var(--space-2); justify-items: center; text-align: center; }
+.commerce-notice > svg, .commerce-icon { color: var(--brand-text); }
+.commerce-notice p { color: var(--muted-foreground); }
+.commerce-loading > div { display: grid; gap: var(--space-4); }
+.commerce-loading i { height: 1rem; border-radius: var(--radius); background: var(--soft); animation: commerce-pulse 1.5s alternate infinite; }
+.commerce-loading i:first-child { width: 40%; }
+.commerce-loading i:last-child { width: 68%; }
+@keyframes commerce-pulse { to { opacity: .45; } }
+.cart-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); }
+.cart-items, .cart-summary { display: grid; gap: var(--space-3); }
+.cart-items > button { justify-self: start; }
+.cart-item-heading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
+.cart-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+.cart-line h3 { margin-block: 0 var(--space-1); }
+.cart-thumbnail {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  color: var(--brand-text);
+  background: var(--accent) url("../assets/discovery-thali.webp") center / cover no-repeat;
+}
+.cart-line-controls { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.quantity-control {
+  display: inline-flex;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  align-items: center;
+  background: var(--surface);
+}
+.quantity-control button, .cart-remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  margin: 0;
+  padding: 0;
+}
+.quantity-control button, .quantity-control input { border: 0; }
+.quantity-control input {
+  width: 2.75rem;
+  text-align: center;
+  padding-inline: .15rem;
+  appearance: textfield;
+}
+.quantity-control input::-webkit-inner-spin-button { appearance: none; }
+.cart-remove { color: var(--destructive); }
+.cart-summary :is(p, dl, h2) { margin: 0; }
+.cart-summary dl > div { display: flex; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-2); }
+.cart-total, .order-total { border-top: 1px solid var(--border); font-weight: 700; }
+.commerce-action { justify-content: center; }
+.commerce-warnings { list-style: disc; padding-inline-start: var(--space-6); color: var(--muted-foreground); }
+.commerce-feedback { margin-top: var(--space-4); }
+.settings-grid, .order-grid { display: grid; gap: var(--space-4); }
+.settings-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.settings-card { display: grid; align-content: start; gap: var(--space-2); }
+.settings-card h2 { margin: 0; }
+.commerce-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; background: var(--accent); border-radius: var(--radius); }
+.account-fields { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.account-fields dt { display: flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: .875rem; }
+.order-filters { margin-block: var(--space-4); }
+.order-filters button[aria-pressed="true"] { border-color: var(--brand-text); color: var(--brand-text); }
+.order-card { display: grid; gap: var(--space-4); }
+.order-card h2 { margin: 0; }
+.order-card-heading p { font-size: .875rem; }
+.commerce-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: 999px;
+  padding: .25rem .7rem;
+  color: var(--rating-text);
+  background: var(--rating-bg);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.commerce-badge > span { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.commerce-badge[data-status="DELIVERED"] { color: var(--success-text); background: var(--success-bg); }
+.commerce-badge[data-status="CANCELLED"] { color: var(--destructive); background: var(--accent); }
+.order-lines { display: grid; gap: var(--space-2); margin-block: var(--space-3); }
+.order-lines li { display: flex; justify-content: space-between; gap: var(--space-4); }
+.order-lines li > :last-child { flex: none; }
+.order-total { padding-top: var(--space-2); }
+.order-card-actions button { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+.order-cancel { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
+.order-cancel label { flex: 1 1 14rem; }
+.order-cancel button { margin: 0; color: var(--destructive); }
+.order-timeline { border-inline-start: 2px solid var(--border); padding-inline-start: var(--space-4); display: grid; gap: var(--space-3); }
+.order-timeline time { display: block; color: var(--muted-foreground); }
+@media (max-width: 48rem) { .cart-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 27rem) {
+  .cart-line { grid-template-columns: auto minmax(0, 1fr); }
+  .cart-line > strong, .cart-line-controls { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .commerce-loading i { animation: none; } }

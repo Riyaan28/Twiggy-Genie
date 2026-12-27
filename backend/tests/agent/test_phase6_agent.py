@@ -1,18 +1,26 @@
 """Phase 6 deterministic agent acceptance tests."""
 
+import json
 from typing import Any, cast
 from uuid import uuid4
 
+import httpx
 import pytest
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.runtime import Runtime
 
 from app.agent.deps import Deps
 from app.agent.edges import recover, route_after_gate, route_after_route
 from app.agent.graph import build_graph
+from app.agent.llm.router import LlmRouter
 from app.agent.nodes.act import candidates
 from app.agent.nodes.clarify_gate import clarify_gate
+from app.agent.nodes.respond import respond
+from app.agent.nodes.understand import understand
 from app.agent.policies.decisions import confirmation, sniff
 from app.agent.state import GenieState
 from app.core.clock import FakeClock
+from app.core.config import Settings
 from app.core.context import CallerContext
 from app.services.context_loader import ContextLoader
 
@@ -60,6 +68,160 @@ class SearchGateway:
     async def call(self, name: str, args: dict[str, Any], caller: CallerContext) -> dict[str, Any]:
         self.calls.append((name, args))
         return {"restaurants": []}
+
+
+class RecordingLLM(FakeLLM):
+    def __init__(self, output: str) -> None:
+        super().__init__(output)
+        self.prompt: dict[str, Any] = {}
+
+    async def complete(self, messages: list[dict[str, str]], *, structured: bool) -> str:
+        self.prompt = json.loads(messages[1]["content"])
+        return self.output
+
+
+def runtime_with(llm: RecordingLLM) -> Runtime[Deps]:
+    return Runtime(
+        context=Deps(
+            CallerContext(user_id=str(uuid4()), token_id="test", kind="session"),
+            cast(ContextLoader, FakeLoader()),
+            FakeGateway(),
+            llm,
+            FakeClock(),
+        )
+    )
+
+
+async def test_contextual_intent_gets_dialogue_roles_and_pending_question() -> None:
+    llm = RecordingLLM('{"action":"search_order","city":"Pune"}')
+    text = "Pune mein"
+    result = await understand(
+        {
+            "text": text,
+            "sniffed": sniff(text),
+            "intent": {"action": "search_order", "dish_terms": ["dosa"], "max_total": 350},
+            "pending_question": {"slot": "city", "text": "Which city should I search in?"},
+            "messages": [
+                HumanMessage(content="Dosa under 350"),
+                AIMessage(content="Which city should I search in?"),
+                HumanMessage(content=text),
+            ],
+        },
+        runtime_with(llm),
+    )
+    assert llm.prompt["history"] == [
+        {"role": "user", "content": "Dosa under 350"},
+        {"role": "assistant", "content": "Which city should I search in?"},
+    ]
+    assert llm.prompt["awaiting"]["text"] == "Which city should I search in?"
+    assert result["intent"]["dish_terms"] == ["dosa"]
+    assert result["intent"]["max_total"] == 350
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Paneer Butter Masala at Spice Kitchen is ₹250.",
+        "Paneer Butter Masala ₹250 mein mil raha hai, Spice Kitchen se.",
+    ],
+)
+async def test_grounded_phrasing_preserves_card_and_records_assistant_reply(reply: str) -> None:
+    llm = RecordingLLM(reply)
+    result = await respond(
+        {
+            "text": "Kuch paneer wala",
+            "reply_style": "hi_latn",
+            "facts": {
+                "options": [
+                    {
+                        "id": "D0001",
+                        "name": "Paneer Butter Masala",
+                        "restaurant_name": "Spice Kitchen",
+                        "price": 250,
+                        "eligible": True,
+                    }
+                ]
+            },
+        },
+        runtime_with(llm),
+    )
+    assert result["assistant_message"] == reply
+    assert result["messages"][0].content == reply
+    assert result["cards"][0]["dish_id"] == "D0001"
+    assert llm.prompt["options"][0]["restaurant_name"] == "Spice Kitchen"
+    assert "id" not in llm.prompt["options"][0]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Try Paneer Butter for ₹250.",
+        "Paneer Butter Masala costs ₹10.",
+        "Try https://example.invalid for Paneer Butter Masala.",
+        "I ordered Paneer Butter Masala for you.",
+        "Paneer Butter Masala is allergy-safe.",
+        "पनीर बटर मसाला।",
+    ],
+)
+async def test_invalid_recommendation_phrasing_falls_back(reply: str) -> None:
+    result = await respond(
+        {
+            "reply_style": "en",
+            "facts": {"options": [{"id": "D0001", "name": "Paneer Butter Masala", "price": 250}]},
+        },
+        runtime_with(RecordingLLM(reply)),
+    )
+    assert result["assistant_message"] == "Here are dishes that match your preferences."
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("Which city would you like me to look in?", "Which city would you like me to look in?"),
+        ("What is your budget?", "Which city should I search in?"),
+    ],
+)
+async def test_clarification_phrases_existing_question_without_changing_slot(
+    reply: str,
+    expected: str,
+) -> None:
+    llm = RecordingLLM(reply)
+    result = await respond(
+        {
+            "text": "Find dosa",
+            "pending_question": {"slot": "city", "text": "Which city should I search in?"},
+            "facts": {"question": "Which city should I search in?"},
+        },
+        runtime_with(llm),
+    )
+    assert result["assistant_message"] == expected
+    assert llm.prompt["question"] == "Which city should I search in?"
+    assert "pending_question" not in result
+
+
+async def test_router_uses_separate_temperatures_for_intent_and_phrasing() -> None:
+    payloads: list[dict[str, Any]] = []
+
+    def provider(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "result"}}]})
+
+    settings = Settings.model_validate(
+        {
+            "llm_provider_order": "groq",
+            "groq_api_key": "test-key",
+            "llm_model_groq": "test-model",
+        }
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+        router = LlmRouter(settings, client)
+        messages = [{"role": "user", "content": "test input"}]
+        await router.complete(messages, structured=True)
+        await router.complete(messages, structured=False)
+
+    assert [call["temperature"] for call in payloads] == [0.0, 0.6]
+    assert payloads[0]["response_format"] == {"type": "json_object"}
+    assert "response_format" not in payloads[1]
 
 
 def test_frozen_topology_and_routing() -> None:

@@ -56,7 +56,7 @@ class LlmRouter:
             payload: dict[str, Any] = {
                 "model": provider.model,
                 "messages": messages,
-                "temperature": 0,
+                "temperature": 0.0 if structured else 0.6,
             }
             if structured:
                 payload["response_format"] = {"type": "json_object"}
