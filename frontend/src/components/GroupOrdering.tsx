@@ -25,6 +25,8 @@ export function GroupLanding({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [memberships, setMemberships] = useState<S["GroupMembership"][] | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [cancelingGroup, setCancelingGroup] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     api<S["GroupMembership"][]>("/api/groups", token, { signal: controller.signal })
@@ -32,6 +34,17 @@ export function GroupLanding({ token }: { token: string }) {
       .catch(cause => { if (!controller.signal.aborted) setLoadError(String(cause)); });
     return () => controller.abort();
   }, [token]);
+  async function removeGroup(group: S["GroupMembership"]) {
+    if (!window.confirm("Cancel this group order for everyone and remove it from Your groups?")) return;
+    setCancelingGroup(group.group_id);
+    setActionError("");
+    try {
+      await api(`/api/groups/${group.group_id}/cancel`, token, { method: "POST" });
+      setMemberships(current => current?.filter(item => item.group_id !== group.group_id) ?? null);
+    } catch (cause) { setActionError(String(cause)); }
+    finally { setCancelingGroup(""); }
+  }
+  const visibleMemberships = memberships?.filter(group => group.status !== "CANCELLED");
   return <section className="page group-page">
     <div className="group-hero"><UsersRound size={34} aria-hidden="true" /><div>
       <h1>Order together</h1><p>One menu, one shared order. Everyone picks what they want.</p>
@@ -61,11 +74,18 @@ export function GroupLanding({ token }: { token: string }) {
     </div>
     <section className="commerce-panel" aria-labelledby="my-groups">
       <h2 id="my-groups">Your groups</h2>
+      {actionError && <p role="alert">{actionError}</p>}
       {loadError ? <p role="alert">{loadError}</p> : !memberships ? <CommerceLoading label="Loading your groups" />
-        : !memberships.length ? <p>Groups you create or join with this account appear here.</p>
-        : <ul className="group-lines">{memberships.map(group => <li key={group.group_id}>
+        : !visibleMemberships?.length ? <p>Groups you create or join with this account appear here.</p>
+        : <ul className="group-lines">{visibleMemberships.map(group => <li key={group.group_id}>
           <Link to={"/groups/" + group.group_id}>{group.restaurant.name}</Link>
           <span>{group.is_leader ? "Leader" : "Member"}</span><StatusBadge status={group.status} />
+          {group.is_leader && ["OPEN", "LOCKED"].includes(group.status) &&
+            <button type="button" disabled={cancelingGroup === group.group_id}
+              aria-label={"Remove " + group.restaurant.name + " group"}
+              onClick={() => void removeGroup(group)}>
+              <Trash2 size={16} aria-hidden="true" />{cancelingGroup === group.group_id ? "Removing…" : "Remove group"}
+            </button>}
         </li>)}</ul>}
     </section>
   </section>;
@@ -187,9 +207,19 @@ function GroupCartPage({ id, token }: { id: string; token: string }) {
   const canMutate = canEdit && !busy && connection === "live" &&
     (cart?.version ?? -1) >= waitingVersion;
   const leader = cart?.participants.some(person => person.is_host && person.participant_id === cart.viewer_participant_id);
-  const invitePath: unknown = state?.invitePath;
-  const link = leader && typeof invitePath === "string" && /^\/group\/[A-Za-z0-9_-]{40,100}$/.test(invitePath)
-    ? window.location.origin + invitePath : "";
+  const invitePathFromState: unknown = state?.invitePath;
+  const [savedInvitePath, setSavedInvitePath] = useState(() => {
+    const saved = sessionStorage.getItem("group-invite:" + id);
+    return saved && /^\/group\/[A-Za-z0-9_-]{40,100}$/.test(saved) ? saved : "";
+  });
+  useEffect(() => {
+    if (typeof invitePathFromState !== "string" || !/^\/group\/[A-Za-z0-9_-]{40,100}$/.test(invitePathFromState)) return;
+    sessionStorage.setItem("group-invite:" + id, invitePathFromState);
+    setSavedInvitePath(invitePathFromState);
+  }, [id, invitePathFromState]);
+  const invitePath = typeof invitePathFromState === "string" &&
+    /^\/group\/[A-Za-z0-9_-]{40,100}$/.test(invitePathFromState) ? invitePathFromState : savedInvitePath;
+  const link = leader && invitePath ? window.location.origin + invitePath : "";
 
   useEffect(() => {
     if (!restaurantId || !canEdit) return;
