@@ -1,227 +1,256 @@
 # Twiggy Genie
 
-Twiggy Genie is Workflow 5, a safety-first food discovery and ordering assistant built around the original Twiggy Genie competition dataset. It combines a React web application, a typed FastAPI service, a PostgreSQL database, a LangGraph conversational workflow, and an authenticated MCP server in one deployable service.
+**Safety-first food discovery and ordering, with a conversational assistant and an authenticated MCP interface.**
 
-The system helps a user discover restaurants, filter dishes by location and preferences, manage a cart, review an order, place it with explicit confirmation, follow its simulated status, and use Genie for natural-language assistance. Allergen protection, diet rules, budget limits, restaurant hours, authentication, and confirmation gates are enforced in backend services and database transactions.
+[![CI](https://github.com/Riyaan28/Twiggy-Genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Riyaan28/Twiggy-Genie/actions/workflows/ci.yml)
+![Python 3.12–3.13](https://img.shields.io/badge/Python-3.12--3.13-3776AB)
+![React 19](https://img.shields.io/badge/React-19-149ECA)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1)
 
-## Product capabilities
+Twiggy Genie is a web implementation of the food-ordering brief. A customer can browse a fixed catalogue, apply dietary and allergy constraints, manage a cart, explicitly approve an order preview, and follow a simulated order. The same commerce rules are available to Genie, a bounded LangGraph assistant, and to authenticated external clients through the Model Context Protocol (MCP).
 
-- Account creation, login, bearer-token sessions, and profile preferences.
-- Restaurant and dish discovery across the original dataset.
-- City, cuisine, dish, vegetarian, price, and spice filters.
-- Allergen-aware and diet-aware eligibility decisions.
-- Cart updates with quantity and restaurant consistency rules.
-- Atomic checkout with a preview, confirmation expiry, stale-cart detection, and high-value acknowledgement.
-- Simulated order lifecycle with order-status streaming and cancellation rules.
-- Genie chat with checkpointed LangGraph turns, tool trace events, buffered SSE token streaming, language hints, and approval interrupts.
-- Authenticated public MCP access with exactly eight public tools.
-- Evaluation hooks and deterministic replay support for the competition contract.
-- Responsive web UI with dark mode, restaurant cards, cart, orders, and Genie workspace.
+> **Scope:** Twiggy is a fictional delivery service backed by a fixed competition dataset. The app does not connect to restaurants, payment processors, couriers, maps, or a real delivery network.
 
-## High-level design
+## Why this project
+
+Ordering in natural language is convenient, but an assistant can misread a constraint, act on untrusted catalogue text, or place an order without clear consent. Twiggy puts eligibility, prices, cart state, and order authorization in backend services and PostgreSQL. Genie interprets and explains; deterministic application code chooses the next step, and a human approval gate is required before placement.
+
+## Features
+
+- Account signup, login, profile preferences, and per-user data isolation.
+- Restaurant and menu discovery over the included dataset: 120 restaurants, 3,000 dishes, six cities, and 40 sample intents.
+- Restaurant, cuisine, dish, price, spice, ETA, availability, diet, and allergen-aware filtering.
+- Single-restaurant carts, validated checkout previews, expiring one-use confirmation, high-value acknowledgement, order history, cancellation, and live status updates.
+- Genie chat with conversational context, English/Hindi/Hinglish handling, clarification, recommendation cards, tool traces, and a human-in-the-loop order gate.
+- Group orders with invite links, guest or account participants, participant-specific eligibility checks, versioned shared carts, leader-only checkout, and SSE updates.
+- Eight public authenticated MCP tools backed by the same commerce services used by REST.
+- Contextual suggestions ranked by time, preferences, and best-effort Open-Meteo weather data.
+- Deterministic fake/replay evaluation and optional live REST/MCP evaluation modes.
+
+## Screenshots and demo
+
+Product screenshots are not currently checked into the repository. Add current UI captures here when available; the images under [`docs/reference/`](docs/reference/) are source-brief material, not product screenshots.
+
+## System at a glance
 
 ```mermaid
 flowchart LR
-    U[User] --> SPA[React SPA\nVite build]
-    SPA --> API[FastAPI single process]
-    API --> AUTH[Auth and profiles]
-    API --> CAT[Catalogue and eligibility]
-    API --> COM[Cart, confirmation and orders]
-    API --> CONV[Conversation REST and SSE]
-    API --> MCP[Public MCP /mcp]
-    CONV --> GRAPH[LangGraph Workflow 5]
-    GRAPH --> REG[Shared Tool Registry]
-    MCP --> REG
-    REG --> SVC[Domain services and policies]
-    SVC --> DB[(PostgreSQL / Neon)]
-    GRAPH --> CP[(Postgres checkpoints)]
-    GRAPH --> LLM[Configured LLM providers]
+  C[Customer browser] --> UI[React and TypeScript SPA]
+  UI -->|REST and SSE| API[FastAPI application]
+  MCPClient[External MCP client] -->|Streamable HTTP, bearer token| MCP[Public MCP server]
+  API -->|Genie turns| Graph[Eight-node LangGraph]
+  Graph -->|In-process MCP client| Private[Private Genie tool server]
+  API --> Services[Shared services and policies]
+  MCP --> Registry[Validated tool registry]
+  Private --> Registry
+  Registry --> Services
+  Services --> DB[(PostgreSQL)]
+  Graph --> Checkpoint[(PostgreSQL checkpoints)]
+  Graph --> LLM[Configured LLM providers]
+  Services --> Weather[Open-Meteo, optional input]
 ```
 
-The deployment topology is intentionally small. Render runs one Uvicorn worker and Neon provides PostgreSQL. The single process preserves the in-memory rate limiter and SSE fan-out behavior required by Workflow 5. `/healthz` does not touch PostgreSQL. `/readyz` performs a database readiness query.
+The private Genie MCP server is an **in-process** server, not an HTTP endpoint. Both MCP surfaces use one tool registry; the REST routers call the same domain services directly. See [ARCHITECTURE.md](ARCHITECTURE.md) for the component, data, security, and sequence diagrams.
 
-### Request and policy flow
+## Main user journeys
 
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant API as FastAPI
-    participant Graph as LangGraph
-    participant Tools as Tool Registry
-    participant DB as PostgreSQL
-    participant Model as LLM provider
+### Individual order
 
-    Browser->>API: POST /api/conversations/{id}/turns
-    API->>Graph: invoke with caller context and thread_id
-    Graph->>DB: load profile, cart, history and checkpoint
-    Graph->>Model: interpret or phrase bounded text
-    Graph->>Tools: call validated domain tool
-    Tools->>DB: apply policy and transaction
-    DB-->>Tools: safe result
-    Tools-->>Graph: facts and trace
-    Graph-->>API: SSE progress, tool, token, interrupt, done
-    API-->>Browser: streamed conversation events
-```
+1. Sign in and set city, diet, allergens, delivery location, and optional budget.
+2. Browse restaurants or ask Genie for a recommendation.
+3. Add or change cart items. Backend checks eligibility, restaurant availability, quantity, budget, and the single-restaurant rule.
+4. Review the order preview. The server issues a short-lived confirmation bound to the cart snapshot.
+5. Confirm explicitly; an order over the configured high-value threshold also requires acknowledgement.
+6. Track the simulated lifecycle. Orders progress when read or streamed; no background worker is involved.
 
-### LangGraph workflow
+### Group order
 
-The graph has eight frozen nodes. `load_and_sniff` loads trusted context and detects language and safety terms. `understand` extracts a bounded intent. `route` selects a deterministic branch. `clarify_gate` asks for missing information. `act` calls validated tools. `human_gate` pauses for explicit approval. `place` performs the guarded order placement. `respond` produces a facts-first response with a deterministic fallback.
+1. A signed-in leader creates a group for one restaurant and shares the invitation link.
+2. Participants join with the link and add items. Each participant’s own restrictions are applied to their items.
+3. The leader reviews the versioned shared cart, previews, and confirms the merged order.
+4. Active members see updates over SSE. The public invite stream contains a limited summary; the authenticated shared-cart stream requires account membership.
 
-The model interprets and phrases. The graph controls workflow. Domain services, policies, and PostgreSQL decide what is allowed. Safety behavior never depends solely on a prompt.
+### Genie and MCP
+
+Genie accepts text and browser speech input, interprets the request into a validated intent, and executes code-selected actions through the private MCP gateway. It does not let the model call tools or approve placement. For external integrations, a bearer token with the `mcp` scope authenticates the Streamable HTTP server at `/mcp`.
+
+The public tools are:
+
+`search_restaurants` · `get_menu` · `add_to_cart` · `view_cart` · `preview_order` · `place_order` · `track_order` · `cancel_order`
+
+The private Genie registry also includes `replace_cart_item`, `get_recommendations`, `get_usual_orders`, `create_group_order`, `get_group_summary`, `preview_group_order`, and `place_group_order`. These are not exposed at `/mcp`.
+
+## Technology stack
+
+| Technology | Purpose in this repository |
+| --- | --- |
+| Python 3.12–3.13, FastAPI, Uvicorn | Async backend, REST adapters, SSE streams, and serving the built SPA |
+| Pydantic and pydantic-settings | Request/response validation, shared contracts, and environment-driven settings |
+| SQLAlchemy async, psycopg 3, PostgreSQL | Persistence and transaction-bound business operations; PostgreSQL is also used by the LangGraph checkpointer |
+| Alembic | Versioned database schema migrations |
+| LangGraph and LangChain Core | Explicit eight-node conversation workflow, interrupt/resume, state, and message types |
+| Official Python MCP SDK | Authenticated Streamable HTTP tools and the in-process Genie MCP client |
+| React 19, TypeScript, React Router | Browser UI, navigation, generated API types, and local interaction state |
+| Vite, Tailwind CSS, Motion, Lucide | Frontend build/development, styling, animation, and icons |
+| Open-Meteo | Best-effort weather context for eligible-dish suggestions |
+| Docker Compose and Docker | Local PostgreSQL/application stack and multi-stage production image |
+| pytest, Vitest, Testing Library, Ruff, mypy, ESLint | Backend/frontend tests, linting, and type checking |
+
+The Python compatibility range is defined in [`backend/pyproject.toml`](backend/pyproject.toml); frontend versions and commands are in [`frontend/package.json`](frontend/package.json). The container build uses Node 22 and Python 3.13.
 
 ## Repository layout
 
 ```text
-docs/                         SRS, progress, deviations, deployment runbook
-data/                         Original competition dataset and checksums
-diagrams/                     Mermaid architecture and sequence sources
-backend/
-  app/api/                    REST routers and SSE endpoints
-  app/agent/                  LangGraph state, nodes, policies and checkpoints
-  app/core/                   Settings, errors, identity, clocks and middleware
-  app/mcp/                    Public MCP transport, auth, registry and tools
-  app/models/                 SQLAlchemy models
-  app/policies/               Pure safety and ordering policies
-  app/repositories/           Database access boundaries
-  app/schemas/                Pydantic API contracts
-  app/services/               Domain services and transactions
-  migrations/                 Alembic migrations
-  tests/                      Unit, contract, integration, data and security tests
-frontend/
-  src/App.tsx                React routes and user flows
-  src/services/api.ts         Authenticated API helper and error parsing
-  src/styles/index.css        Responsive theme and component styling
-  src/types/types.gen.ts      Generated OpenAPI types
-deployment/start.sh           Migration, seed and single-worker startup
-Dockerfile                    Production image build
-render.yaml                   Render Blueprint configuration
-docker-compose.yml            Local PostgreSQL and application stack
-ARCHITECTURE.md               Detailed architecture summary
+.
+├── .github/workflows/ci.yml       CI: PostgreSQL-backed backend, frontend, audits
+├── backend/
+│   ├── app/
+│   │   ├── agent/                 LangGraph graph, nodes, prompts, state, LLM router
+│   │   ├── api/routers/           REST and SSE endpoints
+│   │   ├── core/                  Settings, identity, errors, clocks, safety helpers
+│   │   ├── db/                    Async engine, metadata, unit of work
+│   │   ├── evaluation/            Fake/replay/live harness, oracle, runner
+│   │   ├── mcp/                   Public/private MCP, tool registry and gateway
+│   │   ├── middleware/            Request IDs, body limit, headers, error handling
+│   │   ├── models/                SQLAlchemy database models
+│   │   ├── policies/              Eligibility, ETA, lifecycle, suggestion rules
+│   │   ├── repositories/          Caller-scoped persistence boundaries
+│   │   ├── schemas/               Pydantic API and tool contracts
+│   │   ├── seed/                  Dataset validation and idempotent import
+│   │   └── services/              Auth, catalogue, cart, order, group, agent support
+│   ├── migrations/versions/       Alembic schema migrations
+│   ├── tests/                     Agent, contract, data, integration, security, unit
+│   ├── pyproject.toml             Python version and quality-tool configuration
+│   ├── requirements*.txt          Human-readable dependency inputs
+│   └── requirements*.lock         Hash-pinned dependency locks
+├── data/twiggy_genie_v1/           Original JSON/CSV catalogue and intent fixtures
+├── deployment/start.sh             Migrate, seed, then start one Uvicorn worker
+├── diagrams/                       Mermaid source diagrams accompanying the SRS
+├── docs/
+│   ├── Twiggy_Genie_W5_Complete_SRS.md
+│   ├── deployment.md, deviations.md, progress.md
+│   ├── eval/                       Evaluation plan and checked-in result
+│   ├── reference/                  Source-brief images
+│   └── third-party-notices.md
+├── frontend/
+│   ├── public/                     Static public assets and brand assets
+│   ├── src/
+│   │   ├── App.tsx                 Route composition and Genie workspace
+│   │   ├── Shopping.tsx, Screens.tsx
+│   │   ├── components/             Browse, group, order, preferences, shared UI
+│   │   ├── services/api.ts         Bearer API helper and error parsing
+│   │   ├── styles/                 Application styles
+│   │   └── types/types.gen.ts      Generated OpenAPI contracts
+│   └── tests/                      Vitest and Testing Library tests
+├── scripts/                        OpenAPI type generation and secret-format scan
+├── ARCHITECTURE.md                 Current code-oriented system design
+├── Dockerfile, docker-compose.yml  Container build and local services
+├── Makefile                        Common development and verification targets
+└── render.yaml                     Render deployment blueprint
 ```
 
-## Requirements
+## Local setup
 
-- Python 3.12 or newer
-- Node.js 20 or newer and npm
-- Docker Desktop for the complete local stack
-- PostgreSQL 15 or newer when running without Docker
-- A Neon PostgreSQL URL for hosted deployment
-- At least one supported LLM provider for live Genie responses
+### Requirements
 
-## Local development
+- Python 3.12 or 3.13.
+- Node.js 22 (or a Vite-compatible Node 20.19+ runtime) and npm.
+- Docker Desktop for the easiest PostgreSQL setup.
+- At least one configured LLM provider key and model ID for live Genie turns. Catalogue, cart, and other non-LLM functionality can be exercised without an LLM provider.
 
-### Option A, Docker Compose
+### Option A: Docker Compose
 
-From the repository root, start the database and application.
-
-```bash
-docker compose up --build
-```
-
-Open `http://localhost:8000`. The compose stack exposes the API and serves the built SPA. Check the service with:
-
-```bash
-curl http://localhost:8000/healthz
-curl http://localhost:8000/readyz
-```
-
-### Option B, separate backend and frontend
-
-Create a local environment file from the template.
+From the repository root, create a local environment file and replace the placeholder `TOKEN_PEPPER` with a freshly generated value:
 
 ```powershell
 Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Set a random `TOKEN_PEPPER` with at least 32 characters. Keep `.env` local and never commit it. Set `DATABASE_URL` to a local PostgreSQL database or a Neon TLS URL.
+Put the generated value in `.env`, then start the PostgreSQL and application containers:
 
-Run the backend.
+```powershell
+docker compose up --build
+```
 
-```bash
-cd backend
-python -m pip install -r requirements-dev.txt
+The app serves the frontend and API at `http://localhost:8000`. Check liveness and database readiness:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/healthz
+Invoke-RestMethod http://localhost:8000/readyz
+```
+
+`/healthz` does not query the database; `/readyz` runs a database readiness query.
+
+### Option B: backend and Vite separately
+
+Create `.env` as above, then start the local database:
+
+```powershell
+docker compose up -d db
+```
+
+In a backend terminal, from the repository root:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --require-hashes -r backend/requirements-dev.lock
+Set-Location backend
 python -m alembic upgrade head
 python -m app.seed
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Run the frontend in another terminal.
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The Vite development server runs at `http://localhost:5173` and proxies `/api`, `/mcp`, `/healthz`, and `/readyz` to `http://localhost:8000`. Use another backend target when needed.
+In a second terminal:
 
 ```powershell
-$env:VITE_API_PROXY_TARGET = 'http://localhost:8002'
+Set-Location frontend
+npm ci
 npm run dev
 ```
 
-## Environment configuration
+Vite serves the UI at `http://localhost:5173` and proxies `/api`, `/mcp`, `/healthz`, and `/readyz` to `http://localhost:8000`. Set `VITE_API_PROXY_TARGET` in the frontend environment when the backend runs elsewhere.
 
-Use `.env.example` as the complete variable reference. The most important production variables are:
+In development, OpenAPI is available at `http://localhost:8000/docs` unless `ENABLE_DOCS=false`.
 
-| Variable | Purpose |
+## Configuration
+
+[`\.env.example`](.env.example) is the checked-in environment-variable reference. Set real secrets only in the untracked local `.env` or your deployment provider’s secret manager.
+
+| Variable group | Important names | Notes |
+| --- | --- | --- |
+| Core | `APP_ENV`, `DATABASE_URL`, `TOKEN_PEPPER`, `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, `RENDER_EXTERNAL_HOSTNAME`, `ENABLE_DOCS` | `TOKEN_PEPPER` must be at least 32 random bytes; production rejects placeholders and enabled test hooks. |
+| LLM | `LLM_PROVIDER_ORDER`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, matching `LLM_MODEL_*`, `LLM_TIMEOUT`, `LLM_MAX_TURN_SECONDS` | `LlmRouter` currently uses Gemini, Groq, and OpenRouter in configured order. |
+| Commerce | `CONFIRMATION_TTL_SECONDS`, `HIGH_VALUE_THRESHOLD`, `MAX_QTY_PER_LINE`, `STRICT_OPEN_HOURS` | Backend services remain authoritative for validation. |
+| Simulator/data | `SIM_TIME_SCALE`, `CANCEL_WINDOW_SECONDS`, `SEED_ON_START`, `DATASET_DIR` | The seed command validates and imports the dataset; the deployment script runs it on startup according to `SEED_ON_START`. |
+| Evaluation/operations | `EVAL_TOKEN_ENABLED`, `EVAL_USER_CAP`, `ENABLE_TEST_HOOKS`, `TEST_HOOK_KEY`, `LOG_LEVEL` | Keep test hooks disabled in production. |
+
+`OLLAMA_BASE_URL`, `VOICE_SERVER_STT`, `WEATHER_ENABLED`, and `WEATHER_CACHE_MINUTES` are present in settings but are not wired into the corresponding runtime paths yet. Weather suggestions currently attempt Open-Meteo with a fixed 30-minute cache; browser speech is client-side. See [known limitations](#current-limitations-and-follow-up).
+
+## API and MCP
+
+The canonical REST contract is generated from FastAPI’s OpenAPI document. The main surfaces are:
+
+| Surface | Representative routes |
 | --- | --- |
-| `APP_ENV` | Set to `production` on Render. |
-| `DATABASE_URL` | PostgreSQL URL using the `postgresql+psycopg://` scheme. |
-| `TOKEN_PEPPER` | Random secret of at least 32 bytes for token hashing. |
-| `ALLOWED_ORIGINS` | Comma-separated browser origins allowed by CORS. |
-| `PUBLIC_BASE_URL` | Public HTTPS origin of the deployed service. |
-| `RENDER_EXTERNAL_HOSTNAME` | Render hostname without the scheme. |
-| `GEMINI_API_KEY` | Gemini provider credential. |
-| `GROQ_API_KEY` | Groq provider credential. |
-| `OPENROUTER_API_KEY` | OpenRouter provider credential. |
-| `LLM_MODEL_GEMINI` | Gemini model identifier. |
-| `LLM_MODEL_GROQ` | Groq model identifier. |
-| `LLM_MODEL_OPENROUTER` | OpenRouter model identifier. |
-| `LLM_PROVIDER_ORDER` | Provider fallback order, such as `gemini,groq,openrouter`. |
-| `ENABLE_TEST_HOOKS` | Keep `false` in production. |
-| `ENABLE_DOCS` | Enable or disable OpenAPI documentation. |
+| Authentication | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` |
+| Profile and personal MCP tokens | `GET /api/me`, `GET/PATCH /api/me/profile`, `POST/GET/DELETE /api/me/tokens` |
+| Public catalogue | `GET /api/public/cities`, `GET /api/restaurants`, `GET /api/restaurants/{id}/menu`, `GET /api/dishes`, `GET /api/suggestions` |
+| Cart and orders | `/api/cart`, `/api/cart/items`, `/api/orders/preview`, `/api/orders`, `/api/orders/{id}`, `/api/orders/{id}/events` |
+| Genie conversations | `POST /api/conversations`, `GET /api/conversations/{id}`, `GET /api/conversations/{id}/messages`, `POST /api/conversations/{id}/turns` |
+| Group ordering | `/api/groups/*` for account members and `/api/g/{token}/*` for invite participants |
+| Evaluation and health | `POST /api/eval/token`, `GET /healthz`, `GET /readyz` |
+| External MCP | `POST /mcp` using Streamable HTTP and a bearer token |
 
-Provider keys and the database URL belong in Render secret environment variables. They must never be placed in source files, screenshots, or committed configuration.
+For an external MCP client, sign in or create a personal token with `POST /api/me/tokens`, then configure the MCP server URL as `http://localhost:8000/mcp` and send `Authorization: Bearer <token>`. Tokens are shown only when created; treat them as secrets. The server uses opaque bearer tokens, not OAuth login. See [`docs/mcp-inspector.md`](docs/mcp-inspector.md) for the Inspector checklist and [`ARCHITECTURE.md`](ARCHITECTURE.md#9-mcp-server-and-tools) for public/private tool details.
 
-## API and streaming surfaces
+## Tests, linting, and evaluation
 
-The API documentation is available at `/docs` when `ENABLE_DOCS=true`.
+Backend integration tests use PostgreSQL. Start the Compose database and configure the local environment before running the full backend suite.
 
-| Surface | Purpose |
-| --- | --- |
-| `POST /api/auth/signup` | Create an account. |
-| `POST /api/auth/login` | Obtain a bearer token. |
-| `GET /api/me` | Read the current user and profile. |
-| `GET /api/restaurants` | Search restaurants with safety-aware filters. |
-| `GET /api/restaurants/{id}/menu` | Read a restaurant menu and eligibility results. |
-| `GET /api/cart` | Read the current cart. |
-| `POST /api/conversations` | Create a checkpointed Genie conversation. |
-| `POST /api/conversations/{id}/turns` | Stream a Genie turn using SSE. |
-| `GET /api/orders` | List the user’s orders. |
-| `GET /api/orders/{order_no}/events` | Stream order status updates. |
-| `GET /healthz` | Database-free liveness check. |
-| `GET /readyz` | PostgreSQL readiness check. |
-| `POST /mcp` | Authenticated Streamable HTTP MCP transport. |
-
-Conversation streams emit `progress`, `tool_call`, `token`, `interrupt`, and `done` events. The browser must treat an `interrupt` as a confirmation request and show the preview before sending `approve` or `decline`.
-
-## Security and safety model
-
-- Passwords are hashed and bearer tokens are stored as hashes.
-- Caller identity is derived from the authenticated token and passed through the request context.
-- CORS, security headers, request IDs, body limits, rate limits, and structured error envelopes are enabled centrally.
-- Tool names, arguments, and public MCP access are validated before domain execution.
-- Allergen and diet restrictions are enforced by catalogue policies and service checks.
-- Budget, opening hours, quantity limits, price changes, restaurant consistency, and order transitions are checked in backend code.
-- Order placement requires a current preview and explicit confirmation. High-value orders require the additional acknowledgement configured by the SRS.
-- Secrets are loaded from environment variables. The repository ignores `.env` files.
-
-## Testing and quality checks
-
-Run backend checks from `backend`.
-
-```bash
+```powershell
+Set-Location backend
 python -m pytest tests/ -q
 ruff check .
 ruff format --check .
@@ -229,47 +258,56 @@ mypy app tests
 lint-imports
 ```
 
-Run frontend checks from `frontend`.
+Frontend checks:
 
-```bash
-npm run lint
+```powershell
+Set-Location frontend
 npm test -- --run
+npm run lint
 npm run build
 ```
 
-From the repository root, the Makefile provides the common workflows.
+From a shell with GNU Make, `make test`, `make lint`, `make verify-data`, `make contracts`, and `make audit` provide common workflows. The GitHub Actions workflow runs the PostgreSQL-backed backend checks, frontend checks/build, generated OpenAPI type verification, dependency audits, and a credential-format scan.
 
-```bash
-make test
-make lint
-make verify-data
-make contracts
-make audit
+The harness supports `fake`, `replay`, and `live` modes:
+
+```powershell
+Set-Location backend
+python -m app.evaluation --intents core25 --mode fake
+python -m app.evaluation --intents all40 --mode replay
 ```
 
-The CI workflow runs backend tests, frontend lint and tests, TypeScript checks, OpenAPI type verification, dependency audits, and the production build.
+The checked-in [`docs/eval/latest.md`](docs/eval/latest.md) reports 25/25 fixture-based fake results and zero recorded safety violations. These are **not live-model or production measurements**. A provider-backed live `core25` and `all40` run has not been recorded.
 
-## Deployment on Render and Neon
+## Deployment
 
-The repository includes [`render.yaml`](render.yaml) and [`docs/deployment.md`](docs/deployment.md). Create a Render Blueprint from the repository and set the Neon connection string as the secret `DATABASE_URL`. Set `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, and `RENDER_EXTERNAL_HOSTNAME` to the deployed Render origin. Add the provider credentials and model identifiers used for live Genie responses.
+The repository includes a multi-stage [`Dockerfile`](Dockerfile), a local [`docker-compose.yml`](docker-compose.yml), a Render blueprint in [`render.yaml`](render.yaml), and a runbook in [`docs/deployment.md`](docs/deployment.md). The production image builds the Vite SPA, runs as a non-root user, applies Alembic migrations, performs the configured seed action, and starts one Uvicorn worker.
 
-`deployment/start.sh` applies migrations, runs the idempotent dataset seed, and starts one Uvicorn worker. Render uses `/healthz` for liveness. Use `/readyz` after deployment to verify that Neon is reachable.
+The configured hosting target is a Render Docker web service with an external PostgreSQL database such as Neon. Set `DATABASE_URL`, `TOKEN_PEPPER`, `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, `RENDER_EXTERNAL_HOSTNAME`, and the selected LLM keys/model IDs in the host’s secret environment settings. The repository documents a deployment path; a live production deployment and cold-start verification are still pending.
 
-## Operational notes
+## Security and safety
 
-The free Render service sleeps after inactivity and Neon can scale to zero. The first request after idle can therefore take longer. The health endpoint avoids database work. Use the readiness endpoint when measuring a cold start. Keep the single worker because the application uses in-memory rate limiting and streaming coordination.
+- Passwords use Argon2id; opaque bearer tokens are stored as HMAC-SHA256 hashes keyed by `TOKEN_PEPPER`.
+- REST and MCP identity is derived from a verified bearer token, not from request fields. Repositories scope user-owned data to the authenticated caller.
+- MCP calls require the `mcp` scope and pass through Pydantic input/output validation, the shared registry, and service-level authorization.
+- One shared eligibility policy checks declared allergens, diet, restaurant availability, and operating hours at catalogue and order boundaries. Dataset tags cannot guarantee absence of cross-contamination.
+- Order placement requires an unexpired server confirmation matching the current cart/group snapshot. It is atomically consumed once and may require high-value acknowledgement.
+- Request-size limits, CORS, security headers, request IDs, rate limits, safe error handling, and audit records are implemented centrally.
+- Restaurant descriptions and user text are untrusted. The model does not directly invoke tools; the graph constructs validated tool arguments and backend services recheck them.
 
-Changing `TOKEN_PEPPER` invalidates existing bearer tokens. Changing dataset files requires a deliberate seed and integrity verification. Keep the original dataset IDs and source files intact.
+## Current limitations and follow-up
 
-## Documentation and project governance
+- Orders are simulated; payment, restaurant acceptance, courier dispatch, live GPS, and fulfillment integrations do not exist.
+- The catalogue is seeded and read-only outside explicitly gated development/test hooks.
+- Voice recognition uses browser speech APIs and browser support/network behavior varies. Server-side STT is not implemented despite a placeholder setting.
+- LLM operation requires a supported configured provider; provider credentials and live-model quality are environment-dependent. Ollama is not currently used by `LlmRouter`.
+- Open-Meteo is best-effort. If unavailable, suggestions fall back to time and stored preference signals; the weather toggle/cache settings are not currently consumed.
+- The evaluation result checked into the repository is deterministic fake-mode evidence. Live provider-backed and production results remain outstanding.
+- Rate limiting and some stream coordination are process-local; deployment is intentionally configured for one Uvicorn worker. Multi-instance scaling requires shared coordination.
+- Render/Neon deployment and provider-backed acceptance remain unverified; see [`docs/progress.md`](docs/progress.md) and [`docs/deviations.md`](docs/deviations.md).
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) contains the detailed architecture summary and import boundaries.
-- [`docs/Twiggy_Genie_W5_Complete_SRS.md`](docs/Twiggy_Genie_W5_Complete_SRS.md) is authoritative for requirements.
-- [`docs/progress.md`](docs/progress.md) records phase completion and verification evidence.
-- [`docs/deviations.md`](docs/deviations.md) records conflicts, decisions, and unresolved items.
-- [`reference/`](reference/) contains the original competition problem statement.
-- [`diagrams/`](diagrams/) contains the Mermaid source diagrams.
+## Contributing, source specification, and license
 
-## License and competition data
+The source specification is [`docs/Twiggy_Genie_W5_Complete_SRS.md`](docs/Twiggy_Genie_W5_Complete_SRS.md). [`docs/progress.md`](docs/progress.md) records implementation evidence and outstanding work; [`docs/deviations.md`](docs/deviations.md) records decisions and conflicts. There is no repository-level `CONTRIBUTING.md` or `LICENSE` file, so no project-wide contribution policy or license is asserted here. Third-party attribution currently recorded by the repository is in [`docs/third-party-notices.md`](docs/third-party-notices.md).
 
-This repository is an implementation of the Twiggy Genie Workflow 5 competition specification. Dataset ownership, licensing, and permitted use follow the original competition materials in `reference/` and `data/`.
+For changes, keep pull requests focused, add or update tests for behavior changes, and update the directly related documentation.
