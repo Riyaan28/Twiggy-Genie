@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Brain, Clock, Mail, SlidersHorizontal, UserRound } from "lucide-react";
+import { OrderTiming, pollWhileVisible } from "./components/LiveTiming";
+import { ArrowLeft, ArrowRight, Brain, Mail, SlidersHorizontal, UserRound } from "lucide-react";
 import { CommerceLoading, CommerceNotice, money, StatusBadge, statusLabel } from "./components/CommerceUI";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -60,12 +61,11 @@ export function OrderDetail({ token }: { token: string }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => void api<components["schemas"]["OrderView"]>("/api/orders/" + id, token, { signal: controller.signal })
+    const refresh = () => api<components["schemas"]["OrderView"]>("/api/orders/" + id, token, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) { setOrder(result); setError(""); } })
       .catch(cause => { if (!controller.signal.aborted) setError(String(cause)); });
-    refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => { controller.abort(); clearInterval(timer); };
+    const stop = pollWhileVisible(refresh, 5000);
+    return () => { stop(); controller.abort(); };
   }, [id, token]);
   return <section className="page commerce-page">
     <Link className="commerce-back" to="/orders"><ArrowLeft size={17} aria-hidden="true" /> Back to orders</Link>
@@ -74,13 +74,12 @@ export function OrderDetail({ token }: { token: string }) {
     {!order && !error && <CommerceLoading label="Loading order" />}
     {order && <div className="cart-grid">
       <article className="commerce-panel">
-        <h2>{order.restaurant.name}</h2>
+        <h2>{order.restaurant.name}</h2>{order.delivery?.address_text && <p>Deliver to {order.delivery.address_text}, {order.delivery.city}</p>}
         <ul className="order-lines">{order.items.map(line => <li key={line.dish_id}>
           <span>{line.quantity} × {line.name}</span><strong>{money(line.line_total)}</strong>
         </li>)}</ul>
         <div className="order-total"><span>Total</span><strong>{money(order.total)}</strong></div>
-        {order.status !== "DELIVERED" && order.status !== "CANCELLED" &&
-          <p className="commerce-inline"><Clock size={16} aria-hidden="true" /> Delivery estimate: {order.eta_minutes} min</p>}
+        <OrderTiming order={order} />
       </article>
       <article className="commerce-panel">
         <h2>Tracking history</h2>

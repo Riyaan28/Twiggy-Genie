@@ -78,6 +78,9 @@ class RestaurantRef(Contract):
 class Delivery(Contract):
     city: str
     basis: str
+    address_text: str | None = None
+    lat: float | None = None
+    lng: float | None = None
 
 
 class PreviewView(Contract):
@@ -114,6 +117,8 @@ class Simulation(Contract):
 
 
 class OrderView(Contract):
+    group_id: UUID | None = None
+    delivery: Delivery | None = None
     order_id: UUID
     order_no: str
     status: str
@@ -123,6 +128,8 @@ class OrderView(Contract):
     eta_minutes: int
     eta_basis: str
     placed_at: datetime
+    server_now: datetime
+    estimated_delivery_at: datetime | None
     history: list[HistoryEntry]
     next_status: str | None
     next_status_at: datetime | None

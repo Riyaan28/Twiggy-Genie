@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api", tags=["catalogue"])
 
 def catalog_service(request: Request) -> CatalogService:
     settings = request.app.state.settings
-    return CatalogService(get_session_factory(settings), settings)
+    return CatalogService(get_session_factory(settings), settings, request.app.state.commerce_clock)
 
 
 CatalogDep = Annotated[CatalogService, Depends(catalog_service)]

@@ -63,12 +63,25 @@ def limit_eval(request: Request) -> None:
     request.app.state.rate_limiter.check([(f"eval:ip:{client_ip(request)}", 20)])
 
 
-async def verified_caller(request: Request, service: TokenDep) -> AsyncIterator[CallerContext]:
+def bearer_token(request: Request) -> str:
     parts = request.headers.get("authorization", "").split()
     if len(parts) != 2 or parts[0].lower() != "bearer":
         raise AppError(ErrorCode.UNAUTHENTICATED)
-    caller = await service.verify(parts[1])
+    return parts[1]
+
+
+async def optional_caller(request: Request, service: TokenDep) -> CallerContext | None:
+    if "authorization" not in request.headers:
+        return None
+    caller = await service.verify(bearer_token(request))
     request.app.state.rate_limiter.check([(f"api:user:{caller.user_id}", 300)])
+    return caller
+
+
+async def verified_caller(request: Request, service: TokenDep) -> AsyncIterator[CallerContext]:
+    caller = await optional_caller(request, service)
+    if caller is None:
+        raise AppError(ErrorCode.UNAUTHENTICATED)
     context_token = current_caller.set(caller)
     try:
         yield caller
@@ -77,3 +90,4 @@ async def verified_caller(request: Request, service: TokenDep) -> AsyncIterator[
 
 
 CallerDep = Annotated[CallerContext, Depends(verified_caller)]
+OptionalCallerDep = Annotated[CallerContext | None, Depends(optional_caller)]

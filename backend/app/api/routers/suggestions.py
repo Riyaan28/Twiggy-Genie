@@ -11,7 +11,12 @@ router = APIRouter(prefix="/api", tags=["suggestions"])
 
 
 def service(request: Request) -> SuggestionService:
-    return SuggestionService(get_session_factory(request.app.state.settings))
+    settings = request.app.state.settings
+    return SuggestionService(
+        get_session_factory(settings),
+        request.app.state.commerce_clock,
+        strict_open_hours=settings.enforce_open_hours,
+    )
 
 
 @router.get("/suggestions", response_model=SuggestionResponse)

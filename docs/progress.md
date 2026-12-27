@@ -371,3 +371,129 @@ GitHub Actions run 51618483652 provisioned PostgreSQL and completed the full
 backend test suite, frontend checks, dependency audits, secret scan, and
 generated OpenAPI verification successfully. Phase 8 now has CI-backed coverage
 for the database-dependent security and isolation suites.
+
+## Genie intelligence and voice improvement
+
+- SRS Chapters 16, 18, 19, 28 and 29. Kept the eight graph nodes, existing
+  MCP registry and public API contracts. Named-dish searches can explain a
+  profile or allergy block using the catalogue eligibility policy.
+- Retested the live local conversation: a Vegetarian profile rejected the
+  chicken biryani request with the cart unchanged. After a profile update,
+  the same request offered two portions. A separate typed confirmation
+  added both portions without placing an order.
+- PostgreSQL integration coverage checks repeat requests after profile
+  changes, an offer invalidated before consent, allergy rejection, an
+  ambiguous quantity request, and a subsequent quantity correction.
+- Browser speech fixtures cover first-click start, permission denial,
+  silence and network retry, duplicate transcript results, low confidence,
+  and sending edited transcripts as text. Actual device transcription is
+  pending. The browser approval service blocked the extra live checks for
+  allergy and correction after reaching its usage limit.
+
+## Genie recommendation follow-ups and numbered cart actions
+
+- SRS Chapters 16, 18 and 19. Each reply retains the three-card limit.
+  Follow-ups continue the previous request's filters and exclude dishes
+  already shown. Numbers remain bound to their original catalogue IDs in
+  the conversation checkpoint.
+- The model interprets follow-ups and cart edits. Deterministic resolution
+  checks numbered items, quantities, cart state and existing confirmation
+  requirements before using the existing commerce tools.
+- PostgreSQL tests cover successive batches, exhaustion, stable numbering,
+  ambiguous and unknown numbers, quantity changes, and consent before
+  replacing a cart from another restaurant. The backend suite passed
+  (120 tests). The frontend suite passed (5 tests), as did build, lint,
+  type checking and import boundaries.
+- Live Playwright verified an indirect request for additional dishes,
+  distinct batches numbered 1–3 and 4–6, and that asking for Item #3
+  added the dish from the first batch. Quantity changes, partial removal,
+  an ambiguous add request, and number persistence after reload also passed.
+
+## Phase 3 — Order timing and opening hours
+
+- SRS Chapters 22, 26 and 27. Orders use persisted server deadlines and expose
+  server time for client countdowns. The order list and detail reconcile with
+  server status while visible. Guest tracking advances the same persisted
+  group order lifecycle when it is read.
+- Restaurant listings, menus and Genie use server-side opening hours in
+  Asia/Kolkata. A restaurant marked unavailable stays closed. Cart,
+  order-preview and placement validation use the same schedule checks.
+- Playwright placed an unscaled local order and advanced the development
+  server clock through Preparing, Out for delivery and Delivered. Refresh
+  and reopening preserved the estimated arrival. At the closing boundary the
+  menu showed the next opening and the cart write returned HTTP 409.
+- Playwright also verified the closed status and next opening on Home and
+  Browse, and a Genie response explaining the closure with no cart change.
+- Verification passed: 122 backend tests, 6 frontend tests, frontend build
+  and lint, Ruff, mypy and the import boundaries.
+
+## Phase 4 — Group management and shared cart
+
+- Implemented the authenticated extension to FR-GROUP-001 through
+  FR-GROUP-003 and the shared-cart safeguards in Chapter 30. Account
+  membership is unique per group. Group owners appear as leaders, and item
+  ownership is resolved from the authenticated account. The existing guest
+  invite and host approval contracts are preserved.
+- Writes enforce a fixed restaurant, the item's current menu constraints
+  and the owner's current diet and allergies. Cart revisions and durable
+  operation receipts guard against stale updates and duplicate retries.
+  The public invite stream continues to expose only the limited group summary.
+- PostgreSQL tests cover distinct accounts, concurrent joins and writes,
+  invalid and expired invites, cart isolation, cross-owner access, diet and
+  allergy blocks, stale confirmations, and current-snapshot recovery.
+- Playwright verified a desktop leader and a mobile member joining through a
+  link, changing quantities, removing items, and reopening the same group.
+  The first cross-account update appeared in 136 ms locally. After an induced
+  connection loss, the client sent Last-Event-ID and restored the latest cart.
+- A separate browser turn created a group through the configured Genie
+  provider and private MCP tool, opened the leader's cart and verified that
+  the invite token was absent from the persisted chat history.
+- Final checks passed: 126 backend tests, 6 frontend tests, the frontend
+  production build and lint, Ruff, mypy and all four import contracts.
+
+Phase 4 modified files:
+
+- Backend: `app/api/deps.py`, `app/api/routers/groups.py`, `app/models/groups.py`,
+  `app/schemas/groups.py`, `app/services/groups.py`, `app/services/conversations.py`,
+  `app/agent/deps.py`, `app/agent/nodes/act.py`, and `app/agent/nodes/respond.py`
+  under `backend/`, plus `backend/migrations/versions/0005_group_item_mutations.py`.
+- Frontend: `App.tsx`, `Shopping.tsx`, `components/Discovery.tsx`,
+  `components/GroupOrdering.tsx`, `services/api.ts`, `styles/home-group.css`,
+  and `types/types.gen.ts` under `frontend/src/`.
+- Verification and documentation: `backend/tests/integration/test_auth_profile.py`,
+  `backend/tests/data/test_dataset_integrity.py`, `ARCHITECTURE.md`,
+  `docs/deviations.md`, and this progress log.
+
+## Phase 5 — Group checkout and shared tracking
+
+- Reviewed SRS Chapters 21, 26, 27, 30 and 34 and the existing group and
+  order services. Group preview and placement remain leader-authorized.
+  Preview checks current prices, restaurant consistency and each owner's
+  current restrictions. Placement revalidates the preview snapshot and
+  atomically consumes its confirmation. The immediate placement response
+  now includes the persisted items and history.
+- Group checkout requires the leader's delivery address, coordinates and
+  matching city. The frontend requires location confirmation. A destination
+  change after preview makes the confirmation stale.
+- Active authenticated members access the same saved order, delivery
+  snapshot, totals and tracking history through existing order APIs. Members
+  receive read access. Cancellation remains owner-only and serializes with
+  status advancement under the order-row lock. Order SSE polls server state
+  every second, replays durable event IDs and supports terminal snapshots.
+- Two isolated Playwright accounts verified leader checkout, compulsory
+  location confirmation, member order visibility, leader cancellation,
+  synchronized cancellation and persistence after refresh.
+- No additional database migration was needed for Phase 5. Existing group
+  memberships, order associations, delivery columns and event history are
+  reused. Phase 4 migration 0005 remains a deployment prerequisite.
+- Modified files include backend group and order services, commerce
+  repository, commerce and group schemas, commerce SSE router and integration
+  tests. Frontend changes cover Shopping, Screens, GroupOrdering, OrdersPage
+  and generated OpenAPI types. This log and the deviation register record
+  the delivery requirement and verification evidence.
+- Final verification passed with 128 backend tests and 6 frontend tests,
+  production build, ESLint, Ruff, mypy and all four import contracts.
+  The lifecycle tests advance the injected server clock through all stages.
+  Browser verification used the local application and isolated PostgreSQL.
+  Address validation checks format, coordinates and restaurant city.
+  External geocoding and a deployed Render verification remain untested.

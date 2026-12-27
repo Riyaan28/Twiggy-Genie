@@ -10,6 +10,8 @@ from app.schemas.auth import City, Contract, Diet
 
 Action = Literal[
     "search_order",
+    "more_options",
+    "add_item",
     "add_more",
     "set_quantity",
     "remove_item",
@@ -35,9 +37,9 @@ class Spice(Contract):
 
 
 class Reference(Contract):
-    kind: Literal["it", "that", "ordinal", "name"]
+    kind: Literal["it", "that", "ordinal", "name", "item_number"]
     text: str = Field(default="", max_length=60)
-    index: StrictInt | None = Field(default=None, ge=1, le=25)
+    index: StrictInt | None = Field(default=None, ge=1, le=10000)
 
 
 class Modification(Contract):
@@ -104,6 +106,9 @@ class GenieState(TypedDict, total=False):
     constraints: dict[str, Any]
     selected_restaurant_id: str | None
     candidates: list[dict[str, Any]]
+    shown_items: dict[str, dict[str, Any]]
+    displayed_options: list[str]
+    discovery_intent: dict[str, Any]
     latest_order_id: str | None
     last_touched_dish_id: str | None
     cart_view: dict[str, Any]
@@ -112,6 +117,7 @@ class GenieState(TypedDict, total=False):
     group_id: str | None
     gate: dict[str, Any] | None
     pending_question: dict[str, Any] | None
+    diet_conflicts: dict[str, int]
     order_view: dict[str, Any] | None
     facts: dict[str, Any]
     error: dict[str, Any] | None

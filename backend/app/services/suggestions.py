@@ -94,10 +94,15 @@ class WeatherClient:
 
 class SuggestionService:
     def __init__(
-        self, factory: async_sessionmaker[AsyncSession], clock: Clock | None = None
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        clock: Clock | None = None,
+        *,
+        strict_open_hours: bool = True,
     ) -> None:
         self.factory = factory
         self.clock = clock or SystemClock()
+        self.strict_open_hours = strict_open_hours
         self.weather = WeatherClient(factory, self.clock)
 
     async def suggest(self, caller: CallerContext, limit: int = 3) -> dict[str, Any]:
@@ -123,10 +128,17 @@ class SuggestionService:
             )
             lookup = {r.id: r for r in restaurants}
             subject = Subject(profile.diet, frozenset(profile.allergens_raw or []))
+            now = self.clock.now()
             eligible = [
                 d
                 for d in dishes
-                if is_eligible(d, lookup[d.restaurant_id], subject, self.clock.now()).eligible
+                if is_eligible(
+                    d,
+                    lookup[d.restaurant_id],
+                    subject,
+                    now,
+                    strict_open_hours=self.strict_open_hours,
+                ).eligible
             ]
             menu_prices: dict[str, tuple[int, ...]] = {}
             for dish in dishes:

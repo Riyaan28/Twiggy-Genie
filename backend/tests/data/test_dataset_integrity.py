@@ -146,8 +146,8 @@ async def test_import_preserves_every_source_field(db_session: AsyncSession) -> 
     assert normalized == {(d["id"], a) for d in dishes for a in d["allergens"]}
 
 
-async def test_schema_has_base_and_group_replay_tables(db_session: AsyncSession) -> None:
-    """Verify the Chapter 11 tables and the durable group stream journal."""
+async def test_schema_has_base_and_group_synchronization_tables(db_session: AsyncSession) -> None:
+    """Verify Chapter 11 tables, the group stream journal and mutation receipts."""
     rows = await db_session.execute(
         text(
             "SELECT tablename FROM pg_tables "
@@ -157,7 +157,7 @@ async def test_schema_has_base_and_group_replay_tables(db_session: AsyncSession)
         )
     )
     actual = {row[0] for row in rows.fetchall()}
-    assert actual == EXPECTED_TABLES | {"group_stream_events"}
+    assert actual == EXPECTED_TABLES | {"group_stream_events", "group_item_mutations"}
 
 
 async def test_data_001_idempotent_seed(db_session: AsyncSession) -> None:

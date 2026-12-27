@@ -97,7 +97,7 @@ class CartService:
                     Violation(code=ErrorCode.CART_RESTAURANT_MISMATCH, dish_id=dish.id)
                 )
             result = is_eligible(
-                dish, restaurant, subject, now, strict_open_hours=self.settings.strict_open_hours
+                dish, restaurant, subject, now, strict_open_hours=self.settings.enforce_open_hours
             )
             violations.extend(
                 Violation(code=block.code, dish_id=dish.id, detail=block.allergen or block.detail)

@@ -112,6 +112,11 @@
 .order-cancel button { margin: 0; color: var(--destructive); }
 .order-timeline { border-inline-start: 2px solid var(--border); padding-inline-start: var(--space-4); display: grid; gap: var(--space-3); }
 .order-timeline time { display: block; color: var(--muted-foreground); }
+.order-timing { display: grid; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.restaurant-availability { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
+.restaurant-open, .restaurant-closed { font-size: .8rem; font-weight: 700; }
+.restaurant-open { color: var(--success-text); }
+.restaurant-closed { color: var(--destructive); }
 @media (max-width: 48rem) { .cart-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 27rem) {
   .cart-line { grid-template-columns: auto minmax(0, 1fr); }

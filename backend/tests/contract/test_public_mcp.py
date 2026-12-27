@@ -13,6 +13,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 from sqlalchemy import delete, select
 
+from app.core.clock import FakeClock
 from app.core.config import Settings
 from app.db.engine import get_session_factory
 from app.main import create_app
@@ -41,11 +42,13 @@ async def test_public_mcp_and_private_gateway(monkeypatch: pytest.MonkeyPatch) -
         public_base_url="http://localhost:8000",
         render_external_hostname="",
         token_pepper="local-mcp-test-pepper-0000000000000000",
+        strict_open_hours=False,
         database_url=os.environ.get(
             "DATABASE_URL", "postgresql+psycopg://twiggy:twiggy@localhost:5432/twiggy"
         ),
     )
     app = create_app(settings, manage_database=False)
+    app.state.commerce_clock = FakeClock()
     base = "http://localhost:8000"
     async with app.router.lifespan_context(app):
         factory = get_session_factory(settings)

@@ -78,17 +78,18 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
             cfg.validate_auth_startup()
         factory = get_session_factory(cfg)
         clock = application.state.commerce_clock
+        catalogue = CatalogService(factory, cfg, clock)
         registry = ToolRegistry(
             core_specs(
-                CatalogService(factory, cfg, clock),
+                catalogue,
                 CartService(factory, cfg, clock),
                 ConfirmationService(factory, cfg, clock),
                 OrderService(factory, cfg, clock),
             )
             + genie_specs(
-                CatalogService(factory, cfg, clock),
+                catalogue,
                 GroupService(factory, cfg, clock),
-                SuggestionService(factory, clock),
+                SuggestionService(factory, clock, strict_open_hours=cfg.enforce_open_hours),
                 CartService(factory, cfg, clock),
             ),
             ToolAuditService(factory),
@@ -124,6 +125,7 @@ def create_app(settings: Settings | None = None, *, manage_database: bool = True
                         LlmRouter(cfg, llm_client),
                         SystemClock(),
                         ToolAuditService(factory),
+                        catalogue=catalogue,
                     ),
                 )
                 yield

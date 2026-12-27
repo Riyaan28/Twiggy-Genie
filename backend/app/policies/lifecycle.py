@@ -8,7 +8,11 @@ STAGES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
 CANCELLABLE = frozenset({"PLACED", "ACCEPTED"})
 
 
-def schedule(prep: int, eta: int, scale: int) -> list[int]:
+def schedule(prep: int, eta: int, scale: int, *, cancel_window: int = 30) -> list[int]:
+    if scale == 1:
+        ready = max(3, prep * 60)
+        preparing = min(max(2, cancel_window), ready - 1)
+        return [min(2, preparing - 1), preparing, ready, max(eta * 60, ready + 1)]
     offsets = [2, 5, 5 + prep, max(eta, 7 + prep)]
     result: list[int] = []
     for value in offsets:

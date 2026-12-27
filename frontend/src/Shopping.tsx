@@ -1,13 +1,14 @@
 import { ArrowRight, Clock, MapPin, Minus, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CommerceLoading, CommerceNotice, money } from "./components/CommerceUI";
+import { pollWhileVisible, RestaurantStatus } from "./components/LiveTiming";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./services/api";
 import type { components } from "./types/types.gen";
 type S = components["schemas"];
 export { Preferences } from "./components/Preferences";
-export function Checkout({token,group}: {token:string;group?:string}) {
+export function Checkout({token,group,restaurantId}: {token:string;group?:string;restaurantId?:string}) {
   const reduce = useReducedMotion();
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -31,6 +32,24 @@ export function Checkout({token,group}: {token:string;group?:string}) {
       .catch(cause => { if (!controller.signal.aborted) setLoadError(String(cause)); });
     return () => controller.abort();
   }, [token, group, retry]);
+  const [delivery, setDelivery] = useState({ address_text: "", lat: "", lng: "", city: "" });
+  const [deliveryConfirmed, confirmDelivery] = useState(false);
+  useEffect(() => {
+    if (!group) return;
+    const controller = new AbortController();
+    api<S["MeResponse"]>("/api/me", token, { signal: controller.signal }).then(me => {
+      if (!controller.signal.aborted) setDelivery({
+        address_text: me.profile.address?.line1 ?? "", city: me.profile.city ?? "",
+        lat: me.profile.address?.lat == null ? "" : String(me.profile.address?.lat),
+        lng: me.profile.address?.lng == null ? "" : String(me.profile.address?.lng),
+      });
+    }).catch(cause => { if (!controller.signal.aborted) msg(String(cause)); });
+    return () => controller.abort();
+  }, [group, token]);
+  const validDelivery = delivery.address_text.trim().length >= 5 && !!delivery.city &&
+    delivery.lat.trim() !== "" && delivery.lng.trim() !== "" &&
+    Number.isFinite(Number(delivery.lat)) && Number.isFinite(Number(delivery.lng)) &&
+    Math.abs(Number(delivery.lat)) <= 90 && Math.abs(Number(delivery.lng)) <= 180;
   const base=group?"/api/groups/"+group:"/api/orders";
   async function quantity(dish_id:string,value:number){
     setEditing(true);
@@ -43,16 +62,39 @@ export function Checkout({token,group}: {token:string;group?:string}) {
     wait(true);msg("");
     try {
       if(preview && Date.parse(preview.expires_at)>Date.now()){await api(group?base+"/orders":base,token,{method:"POST",body:JSON.stringify({confirmation_id:preview.confirmation_id,high_value_ack:ack})});navigate("/orders");}
-      else {const body=group?{expected_version:(await api<S["GroupView"]>(base,token)).version}:{};
+      else {
+        if (group) {
+          if (!validDelivery || !deliveryConfirmed) throw new Error("Provide and confirm a valid delivery location.");
+          await api("/api/me/profile", token, { method: "PATCH", body: JSON.stringify({
+            address_text: delivery.address_text.trim(), city: delivery.city,
+            lat: Number(delivery.lat), lng: Number(delivery.lng),
+          }) });
+        }
+        const body=group?{expected_version:(await api<S["GroupView"]>(base,token)).version}:{};
         const next = await api<S["PreviewView"]>(base+"/preview",token,{method:"POST",body:JSON.stringify(body)});
         setNow(Date.now());review(next);check(false);}
     } catch(e){msg(String(e));review(null);} finally{wait(false);}
   }
   const view=preview||cart;
+  const rid = preview?.restaurant.id ?? cart?.restaurant_id ?? restaurantId;
+  const [venue, setVenue] = useState<S["RestaurantView"] | null>(null);
+  useEffect(() => {
+    if (!rid) return;
+    const controller = new AbortController();
+    const stop = pollWhileVisible(() => api<S["RestaurantView"]>(
+      "/api/restaurants/" + encodeURIComponent(rid), token, { signal: controller.signal },
+    ).then(value => { if (!controller.signal.aborted) setVenue(value); })
+      .catch(() => { /* The server still validates checkout. */ }), 15000);
+    return () => { stop(); controller.abort(); };
+  }, [rid, token]);
+  const closed = venue?.id === rid
+    ? venue?.is_open === false
+    : view?.warnings?.includes("RESTAURANT_NOW_CLOSED");
   const edits = !group && !preview;
   const items = view?.items ?? [];
   return <section className="page commerce-page">
-    <div className="commerce-heading"><h1>{preview ? "Review order" : group ? "Group checkout" : "Your cart"}</h1>
+    <div className="commerce-heading">{group ? <h2>{preview ? "Review order" : "Group checkout"}</h2>
+      : <h1>{preview ? "Review order" : "Your cart"}</h1>}
       {!group && <Link to="/restaurants">Continue browsing <ArrowRight size={16} aria-hidden="true" /></Link>}
     </div>
     {!group && !cart && (loadError
@@ -110,12 +152,27 @@ export function Checkout({token,group}: {token:string;group?:string}) {
         </dl>}
         {view?.eta_minutes != null && <p><Clock size={16} aria-hidden="true" /> Estimated delivery: {view.eta_minutes} min</p>}
         {preview && <p><MapPin size={16} aria-hidden="true" /> {preview.delivery.city}</p>}
+        {group && !preview && <fieldset disabled={busy}>
+          <legend>Delivery location</legend>
+          {(["address_text", "city", "lat", "lng"] as const).map(field => <label key={field}>
+            {{address_text: "Delivery address", city: "Delivery city", lat: "Latitude", lng: "Longitude"}[field]}
+            <input required value={delivery[field]} onChange={event => {
+              setDelivery(current => ({...current, [field]: event.target.value})); confirmDelivery(false);
+            }} />
+          </label>)}
+          <label><input type="checkbox" checked={deliveryConfirmed} disabled={!validDelivery}
+            onChange={event => confirmDelivery(event.target.checked)} />I confirm this delivery location for the group</label>
+        </fieldset>}
+        {preview?.delivery.address_text && <p>{preview.delivery.address_text}</p>}
         <Link to="/preferences">Edit delivery address and food preferences</Link>
-        {view?.warnings?.length ? <ul className="commerce-warnings">{view.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+        {venue?.id === rid && venue && <RestaurantStatus availability={venue} />}
+        {view?.warnings?.length ? <ul className="commerce-warnings">{view.warnings
+          .filter(warning => warning !== "RESTAURANT_NOW_CLOSED" || closed)
+          .map(warning => <li key={warning}>{warning === "RESTAURANT_NOW_CLOSED" ? "This restaurant is closed." : warning}</li>)}</ul> : null}
         {preview?.requires_high_value_ack && <label className="cart-ack"><input type="checkbox" checked={ack} onChange={event => check(event.target.checked)} />I confirm the total of {money(preview.total)}</label>}
         {preview && <p>{expired ? "Preview expired. Review your order again." : "Preview expires in " + Math.max(0, Math.ceil((Date.parse(preview.expires_at) - now) / 1000)) + " seconds"}</p>}
         <motion.button type="button" className="primary commerce-action" whileTap={{ opacity: .8 }}
-          disabled={busy || editing || (!!preview?.requires_high_value_ack && !ack)} onClick={() => void submit()}>
+          disabled={closed || busy || editing || (!!group && !preview && (!validDelivery || !deliveryConfirmed)) || (!!preview?.requires_high_value_ack && !ack)} onClick={() => void submit()}>
           {busy ? "Please wait…" : preview ? "Confirm and place order" : "Review order"} <ArrowRight size={18} aria-hidden="true" />
         </motion.button>
       </motion.aside>

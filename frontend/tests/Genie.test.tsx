@@ -11,7 +11,7 @@ describe("Genie streaming UI", () => {
     const body = new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(
-          'event: message\ndata: {"text":"I found a preview. **Review this.**"}\n\nevent: interrupt\ndata: {"kind":"approval","preview":{"total":343}}\n\nevent: done\ndata: {}\n\n',
+          'event: message\ndata: {"text":"I found a preview. **Review this.**"}\n\nevent: cards\ndata: {"cards":[{"dish_id":"D0003","item_number":7,"name":"Masala Dosa"}]}\n\nevent: interrupt\ndata: {"kind":"approval","preview":{"total":343}}\n\nevent: done\ndata: {}\n\n',
         ));
         controller.close();
       },
@@ -28,6 +28,7 @@ describe("Genie streaming UI", () => {
     fireEvent.click(screen.getByRole("button", {name: "Send"}));
     expect(await screen.findByText(/I found a preview/)).toBeInTheDocument();
     expect(screen.getByText("Review this.", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("Item #7")).toBeInTheDocument();
     expect(screen.getByText(/Total ₹343/)).toBeInTheDocument();
     expect(screen.getByRole("button", {name: "Approve"})).toBeInTheDocument();
   });
@@ -57,8 +58,8 @@ describe("Genie streaming UI", () => {
     vi.stubGlobal("SpeechRecognition", MockSpeechRecognition);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", {name: "Speak your request"}));
-    fireEvent.click(screen.getByRole("button", {name: "Speak your request"}));
     const recognition = MockSpeechRecognition.instance;
+    expect(screen.getByRole("button", {name: "Stop voice input"})).toBeInTheDocument();
 
     expect(recognition.continuous).toBe(true);
     expect(recognition.interimResults).toBe(true);
@@ -97,5 +98,55 @@ describe("Genie streaming UI", () => {
       );
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Microphone access is blocked");
+  });
+
+  it("submits a recorded transcript as voice and an edited transcript as typed text", async () => {
+    sessionStorage.setItem("twiggy-token", "test-token");
+    window.history.replaceState({}, "", "/genie");
+    const turns: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      if (path === "/api/me/profile") return Response.json({profile:{diet:"veg",city:"Pune"}});
+      if (path === "/api/cart") return Response.json({items: [], total: 0, version: 0});
+      if (path === "/api/conversations") return Response.json({id:"voice-thread"});
+      if (path.endsWith("/turns")) {
+        turns.push(JSON.parse(String(init?.body)));
+        return new Response('event: token\ndata: {"text":"Food reply."}\n\nevent: done\ndata: {}\n\n');
+      }
+      throw Error("Unexpected request");
+    }));
+    class SpeechFixture {
+      static active: SpeechFixture;
+      onstart?: () => void;
+      onresult?: (event: SpeechRecognitionEvent) => void;
+      start() { this.onstart?.(); }
+      abort() {}
+      constructor() { SpeechFixture.active = this; }
+      say(transcript: string, confidence: number) {
+        this.onresult?.(Object.assign(new Event("result"), {
+          resultIndex: 0,
+          results: [Object.assign([{transcript, confidence}], {isFinal:true})],
+        }));
+      }
+    }
+    vi.stubGlobal("SpeechRecognition", SpeechFixture);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", {name: "Speak your request"}));
+    act(() => {
+      SpeechFixture.active.say("Find dosa", 0.93);
+      SpeechFixture.active.say("Find dosa", 0.93);
+    });
+    expect(screen.getByLabelText("Message")).toHaveValue("Find dosa");
+    fireEvent.click(screen.getByRole("button", {name:"Send"}));
+    await screen.findByText("Food reply.");
+    expect(turns[0]).toEqual({text:"Find dosa",input_mode:"voice",transcript_confidence:0.93});
+    fireEvent.click(screen.getByRole("button", {name:"Speak your request"}));
+    act(() => SpeechFixture.active.say("Find idli", 0.4));
+    fireEvent.click(screen.getByRole("button", {name:"Send"}));
+    expect(await screen.findByText(/I heard:/)).toBeInTheDocument();
+    expect(turns).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Message"), {target:{value:"Find rava idli"}});
+    fireEvent.click(screen.getByRole("button", {name:"Send"}));
+    await waitFor(() => expect(turns[1]).toEqual({text:"Find rava idli",input_mode:"text"}));
   });
 });

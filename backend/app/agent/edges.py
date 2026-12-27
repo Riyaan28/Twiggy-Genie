@@ -45,7 +45,7 @@ def route_after_route(state: GenieState) -> str:
 
 
 def route_after_clarify(state: GenieState) -> str:
-    return "respond" if state.get("pending_question") else "act"
+    return "respond" if state.get("facts", {}).get("question") else "act"
 
 
 def route_after_act(state: GenieState) -> str:

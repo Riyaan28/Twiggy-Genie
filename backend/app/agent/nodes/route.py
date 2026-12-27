@@ -7,6 +7,8 @@ from app.agent.state import GenieState
 BRANCHES = {
     "smalltalk": "converse",
     "search_order": "search_order",
+    "more_options": "more_options",
+    "add_item": "add_item",
     "recommend": "recommend",
     "track_order": "track",
     "cancel_order": "cancel",
@@ -26,6 +28,8 @@ async def route(state: GenieState) -> dict[str, Any]:
     observed = state.get("sniffed", {})
     slot = (state.get("pending_question") or {}).get("slot")
     branch = BRANCHES.get(str(action), "clarify")
+    if branch == "recommend" and intent.get("dish_terms"):
+        branch = "search_order"
     if intent.get("modification") and state.get("cart_view", {}).get("items"):
         branch = "cart_edit"
     if action == "confirm":
@@ -33,21 +37,25 @@ async def route(state: GenieState) -> dict[str, Any]:
             "new_cart_ok",
             "confirm_cancel",
             "replacement_choice",
+            "diet_cart_ok",
         ):
             branch = slot
         else:
             branch = "stray_confirm"
     if action == "decline" and observed.get("approval") == "decline":
         branch = "decline"
-    commitment = (
-        "order"
-        if observed.get("order")
-        or (
-            intent.get("dish_terms")
-            and (intent.get("quantity") or "please" in state.get("text", "").casefold())
+    if (
+        slot == "option_choice"
+        and action in {"search_order", "add_item"}
+        and any(
+            ref.get("kind") in {"ordinal", "item_number"} for ref in intent.get("references", [])
         )
-        else "browse"
-    )
-    if branch == "recommend" or "want to eat" in state.get("text", "").lower():
+    ):
+        branch = "option_choice"
+    commitment = "order" if intent.get("commitment") == "order" else "browse"
+    if action == "recommend":
         commitment = "browse"
-    return {"plan": {"branch": branch, "commitment": commitment}}
+    result: dict[str, Any] = {"plan": {"branch": branch, "commitment": commitment}}
+    if branch in {"converse", "stray_confirm"}:
+        result["pending_question"] = None
+    return result

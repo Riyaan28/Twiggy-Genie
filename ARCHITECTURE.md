@@ -73,3 +73,19 @@ verifier. The SDK handles the protected-resource metadata and the server checks
 Host and Origin against configured values. The private in-process SDK client
 receives a trusted caller per invocation. The registry fallback shares its
 validation, service adapters, and audit writes.
+
+## 6. Authenticated group carts
+
+The existing group invite accepts an optional verified bearer. The creator is
+the leader, and the unique group and user pair represents one membership.
+Signed-in members read their groups at `GET /api/groups` and subscribe to
+`/api/groups/{group_id}/shared-cart/events`. The shared cart exposes display
+names and selections to active members. The public invite stream exposes only
+the limited group summary.
+
+Member writes use `POST /api/groups/{group_id}/items`. The service resolves the
+owner from the bearer and serializes writes with the group-row lock. It checks
+the expected cart version and records the successful operation ID in the same
+transaction as the item change. The single-worker API signals connected readers
+after commit. The stream checks PostgreSQL every two seconds as a fallback for
+changes made through private MCP and sends the latest snapshot on reconnect.

@@ -122,3 +122,17 @@ class GroupItem(Base):
     dish_id: Mapped[str] = mapped_column(Text, ForeignKey("dishes.id"), nullable=False)
     quantity: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     unit_price: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class GroupItemMutation(Base):
+    """Durable receipt for an authenticated cart operation."""
+
+    __tablename__ = "group_item_mutations"
+
+    participant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("group_participants.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(Text, nullable=False)

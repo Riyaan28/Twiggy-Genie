@@ -30,6 +30,11 @@ class GroupItemChange(Contract):
     expected_version: StrictInt | None = Field(default=None, ge=0)
 
 
+class GroupMemberItemChange(GroupItemChange):
+    expected_version: StrictInt = Field(ge=0)
+    operation_id: UUID
+
+
 class GroupPreviewRequest(Contract):
     expected_version: StrictInt = Field(ge=0)
     budget_cap: StrictInt | None = Field(default=None, ge=1, le=100000)
@@ -49,6 +54,13 @@ class GroupJoinView(Contract):
     expires_at: datetime
 
 
+class GroupAccountJoinView(Contract):
+    group_id: UUID
+    participant_id: UUID
+    display_name: str
+    expires_at: datetime
+
+
 class GroupParticipantView(Contract):
     participant_id: UUID
     display_name: str
@@ -59,6 +71,7 @@ class GroupParticipantView(Contract):
 
 
 class GroupView(Contract):
+    order_id: UUID | None = None
     group_id: UUID
     restaurant: RestaurantRef
     status: str
@@ -68,6 +81,18 @@ class GroupView(Contract):
     total: int
     budget_cap_total: int | None
     per_person_cap: int | None
+
+
+class GroupMembership(Contract):
+    group_id: UUID
+    restaurant: RestaurantRef
+    participant_id: UUID
+    is_leader: bool
+    status: str
+
+
+class GroupSharedCart(GroupView):
+    viewer_participant_id: UUID
 
 
 class GroupPreviewView(PreviewView):

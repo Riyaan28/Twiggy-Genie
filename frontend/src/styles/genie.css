@@ -125,6 +125,13 @@
   gap: var(--space-2);
 }
 .genie-card-content small { margin-bottom: var(--space-2); }
+.genie-item-number {
+  align-self: flex-start;
+  padding: .12rem .45rem;
+  border-radius: .35rem;
+  background: var(--soft);
+  font-weight: 700;
+}
 .genie-recommendation .genie-add { margin-top: auto; width: 100%; }
 .genie-compose {
   display: grid;

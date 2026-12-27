@@ -1,5 +1,6 @@
 """Catalogue response contracts."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -8,6 +9,14 @@ from app.core.constants import CUISINES
 from app.policies.eligibility import Block
 
 Basis = Literal["exact_address", "city_centroid_fallback"]
+
+
+class RestaurantAvailability(BaseModel):
+    is_open: bool
+    open_hours: str
+    next_opening_at: datetime | None = None
+    availability_changes_at: datetime | None = None
+    availability_checked_at: datetime | None = None
 
 
 class DishView(BaseModel):
@@ -24,18 +33,18 @@ class DishView(BaseModel):
     eta_minutes: int
     eligible: bool
     blocked_by: list[Block]
+    restaurant_name: str | None = None
+    availability: RestaurantAvailability | None = None
 
 
-class RestaurantView(BaseModel):
+class RestaurantView(RestaurantAvailability):
     id: str
     name: str
     city: str
     cuisine: str
     rating: float
     price_band: int
-    is_open: bool
     outside_listed_hours: bool
-    open_hours: str
     distance_km: float
     travel_minutes: int
     eta_basis: Basis

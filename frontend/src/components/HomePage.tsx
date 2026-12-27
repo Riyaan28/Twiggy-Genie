@@ -1,3 +1,4 @@
+import { pollWhileVisible, RestaurantStatus } from "./LiveTiming";
 import { ArrowRight, Clock, MapPin, Search, Star, UsersRound } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -40,15 +41,15 @@ export function HomePage({ token }: { token: string }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    api<{ restaurants: Restaurant[] }>("/api/restaurants?" + new URLSearchParams({ city, limit: "3" }), token, { signal: controller.signal })
+    const stop = pollWhileVisible(() => api<{ restaurants: Restaurant[] }>("/api/restaurants?" + new URLSearchParams({ city, limit: "3", open_only: "false" }), token, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setRestaurants(result.restaurants ?? []); })
       .catch(() => { if (!controller.signal.aborted) setError("Restaurants couldn’t be loaded."); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); }), 15000);
+    return () => { stop(); controller.abort(); };
   }, [city, token]);
 
   const dishes = restaurants.flatMap(restaurant => (restaurant.matching_dishes ?? [])
-    .filter(dish => dish.eligible)
+    .filter(dish => restaurant.is_open && dish.eligible)
     .map(dish => ({ restaurant, dish }))).slice(0, 3);
 
   return <section className="page twiggy-home">
@@ -84,6 +85,7 @@ export function HomePage({ token }: { token: string }) {
             <span className="home-food" data-food={categories.find(category => category.name === restaurant.cuisine)?.food ?? "thali"} aria-hidden="true" />
             <div><h3><Link to={"/restaurants/" + restaurant.id}>{restaurant.name}</Link></h3>
               <p>{restaurant.cuisine}</p>
+              <RestaurantStatus availability={restaurant} />
               <div className="home-meta"><span className="rating"><Star size={13} aria-hidden="true" /> {restaurant.rating}</span>
                 <span><Clock size={15} aria-hidden="true" /> {restaurant.travel_minutes} min travel</span></div>
             </div>

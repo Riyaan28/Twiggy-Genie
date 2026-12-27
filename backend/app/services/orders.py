@@ -16,6 +16,7 @@ from app.policies.lifecycle import CANCELLABLE, STAGES, require_transition, sche
 from app.repositories.commerce import CommerceRepository
 from app.repositories.identity import IdentityRepository
 from app.schemas.commerce import (
+    Delivery,
     HistoryEntry,
     OrderLine,
     OrderList,
@@ -124,7 +125,12 @@ class OrderService(CartService):
                 delivery_lng=lng,
                 high_value_ack=ack,
                 schedule_mode="realistic" if scale == 1 else "demo",
-                stage_offsets_s=schedule(state.prep, claim.eta_minutes, scale),
+                stage_offsets_s=schedule(
+                    state.prep,
+                    claim.eta_minutes,
+                    scale,
+                    cancel_window=self.settings.cancel_window_seconds,
+                ),
                 placed_at=now,
                 status_changed_at=now,
             )
@@ -175,11 +181,11 @@ class OrderService(CartService):
             else order.placed_at + timedelta(seconds=order.stage_offsets_s[next_rank - 1])
         )
         scale = 1 if order.schedule_mode == "realistic" else round(300 / order.stage_offsets_s[1])
+        now = self.clock.now()
+        arrival = order.placed_at + timedelta(seconds=order.stage_offsets_s[-1])
         remaining = max(
             0,
-            (
-                order.placed_at + timedelta(seconds=order.stage_offsets_s[-1]) - self.clock.now()
-            ).total_seconds(),
+            (arrival - now).total_seconds(),
         )
         return OrderView(
             order_id=order.id,
@@ -202,11 +208,21 @@ class OrderService(CartService):
             eta_minutes=order.eta_minutes,
             eta_basis=order.eta_basis,
             placed_at=order.placed_at,
+            server_now=now,
+            estimated_delivery_at=None if order.status == "CANCELLED" else arrival,
             history=[HistoryEntry(status=e.to_status, at=e.occurred_at) for e in events],
             next_status=None if terminal else STAGES[next_rank],
             next_status_at=next_at,
             minutes_remaining=0 if terminal else math.ceil(remaining * scale / 60),
-            cancellable=order.status in CANCELLABLE,
+            group_id=order.group_id,
+            delivery=Delivery(
+                city=order.delivery_city,
+                basis=order.eta_basis,
+                address_text=order.delivery_address_text,
+                lat=order.delivery_lat,
+                lng=order.delivery_lng,
+            ),
+            cancellable=order.status in CANCELLABLE and order.user_id == repo.user_id,
             simulation=Simulation(
                 time_scale=scale,
                 mode=order.schedule_mode,
@@ -225,8 +241,10 @@ class OrderService(CartService):
             order = await repo.order(key)
             if order is None:
                 raise AppError(ErrorCode.ORDER_NOT_FOUND)
+            if cancel and order.user_id != repo.user_id:
+                raise AppError(ErrorCode.ORDER_NOT_FOUND)
             now = self.clock.now()
-            await advance_if_due(repo, order, now)
+            await advance_if_due(repo.session, order, now)
             if cancel:
                 if order.status == "CANCELLED":
                     denied = ErrorCode.ALREADY_CANCELLED
@@ -268,13 +286,13 @@ class OrderService(CartService):
             order = await repo.order(key)
             if order is None:
                 raise AppError(ErrorCode.ORDER_NOT_FOUND)
-            await advance_if_due(repo, order, self.clock.now())
+            await advance_if_due(repo.session, order, self.clock.now())
             return await self.render(repo, order), await repo.events(order)
 
     async def history(self, caller: CallerContext, limit: int, cursor: UUID | None) -> OrderList:
         async with UnitOfWork(self.factory) as uow:
             repo = CommerceRepository(uow.session, caller)
-            query = select(Order).where(Order.user_id == repo.user_id)
+            query = select(Order).where(repo.visible_orders())
             if cursor:
                 anchor = await repo.order(str(cursor), lock=False)
                 if anchor is None:
@@ -288,7 +306,7 @@ class OrderService(CartService):
             rows = list(await uow.session.scalars(query.with_for_update()))
             views = []
             for order in rows[:limit]:
-                await advance_if_due(repo, order, self.clock.now())
+                await advance_if_due(repo.session, order, self.clock.now())
                 views.append(await self.render(repo, order))
             return OrderList(
                 orders=views, next_cursor=str(rows[limit - 1].id) if len(rows) > limit else None

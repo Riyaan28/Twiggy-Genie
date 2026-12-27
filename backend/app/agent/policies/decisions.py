@@ -81,6 +81,7 @@ def sniff(text: str, language_hint: Language | None = None) -> dict[str, Any]:
             for pattern, name in (
                 (r"\bjain\b", "jain"),
                 (r"\beggetarian\b", "eggetarian"),
+                (r"\bnon[\s-]?(?:vegetarian|veg)\b", "nonveg"),
                 (r"\b(?:vegetarian|veg)\b", "veg"),
             )
             if re.search(pattern, lower)

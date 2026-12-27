@@ -4,10 +4,12 @@ from uuid import UUID
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.context import CallerContext
 from app.models.catalogue import Dish, Restaurant
 from app.models.commerce import Cart, CartItem, Order, OrderConfirmation, OrderEvent, OrderItem
+from app.models.groups import GroupParticipant
 
 
 class CommerceRepository:
@@ -43,13 +45,19 @@ class CommerceRepository:
     async def restaurant(self, rid: str) -> Restaurant | None:
         return await self.session.get(Restaurant, rid)
 
+    def visible_orders(self) -> ColumnElement[bool]:
+        membership = select(GroupParticipant.group_id).where(
+            GroupParticipant.user_id == self.user_id, GroupParticipant.left_at.is_(None)
+        )
+        return or_(Order.user_id == self.user_id, Order.group_id.in_(membership))
+
     async def order(self, key: str, *, lock: bool = True) -> Order | None:
         try:
             oid = UUID(key)
         except ValueError:
             oid = None
         query = select(Order).where(
-            Order.user_id == self.user_id, or_(Order.id == oid, Order.order_no == key)
+            self.visible_orders(), or_(Order.id == oid, Order.order_no == key)
         )
         return await self.session.scalar(query.with_for_update() if lock else query)
 
@@ -58,7 +66,7 @@ class CommerceRepository:
             await self.session.scalars(
                 select(OrderEvent)
                 .join(Order)
-                .where(Order.user_id == self.user_id, OrderEvent.order_id == order.id)
+                .where(self.visible_orders(), OrderEvent.order_id == order.id)
                 .order_by(OrderEvent.seq)
             )
         )
@@ -68,7 +76,7 @@ class CommerceRepository:
             await self.session.scalars(
                 select(OrderItem)
                 .join(Order)
-                .where(Order.user_id == self.user_id, OrderItem.order_id == order.id)
+                .where(self.visible_orders(), OrderItem.order_id == order.id)
                 .order_by(OrderItem.id)
             )
         )

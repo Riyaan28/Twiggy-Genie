@@ -165,7 +165,10 @@ async def stream(
                             following = history[event.seq]
                             payload.next_status = following.to_status
                             payload.next_status_at = following.occurred_at
-                            payload.cancellable = event.to_status in ("PLACED", "ACCEPTED")
+                            payload.cancellable = current.cancellable and event.to_status in (
+                                "PLACED",
+                                "ACCEPTED",
+                            )
                         body = payload.model_dump_json()
                         yield f"id: {event.id}\nevent: order_status\ndata: {body}\n\n"
                         cursor = event.id
@@ -173,7 +176,7 @@ async def stream(
                     yield f"event: done\ndata: {current.model_dump_json()}\n\n"
                     break
                 yield f"event: tick\ndata: {current.model_dump_json()}\n\n"
-                await anyio.sleep(5)
+                await anyio.sleep(1)
                 try:
                     await tokens.verify(request.headers["authorization"].split()[1])
                     current, history = await service.updates(caller, order_id)

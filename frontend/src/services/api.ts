@@ -1,14 +1,18 @@
+export function handleSessionExpiry(status: number, token: string) {
+  if (status === 401 && token) {
+    sessionStorage.removeItem("twiggy-token");
+    sessionStorage.removeItem("genie-thread");
+    window.dispatchEvent(new Event("twiggy-signout"));
+  }
+}
+
 export async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", "Bearer " + token);
   if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...options, headers });
   if (!response.ok) {
-    if (response.status === 401 && token) {
-      sessionStorage.removeItem("twiggy-token");
-      sessionStorage.removeItem("genie-thread");
-      window.dispatchEvent(new Event("twiggy-signout"));
-    }
+    handleSessionExpiry(response.status, token);
     let detail = "";
     try {
       const body = await response.json() as { detail?: unknown; error?: { message?: string; code?: string } };

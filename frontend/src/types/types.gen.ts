@@ -532,7 +532,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Memberships */
+        get: operations["memberships_api_groups_get"];
         put?: never;
         /** Create */
         post: operations["create_api_groups_post"];
@@ -570,6 +571,57 @@ export interface paths {
         put?: never;
         /** Add Item */
         post: operations["add_item_api_g__token__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/shared-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared Cart */
+        get: operations["shared_cart_api_groups__group_id__shared_cart_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Member Item */
+        post: operations["change_member_item_api_groups__group_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}/shared-cart/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared Cart Events */
+        get: operations["shared_cart_events_api_groups__group_id__shared_cart_events_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -836,6 +888,12 @@ export interface components {
             city: string;
             /** Basis */
             basis: string;
+            /** Address Text */
+            address_text?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
         };
         /** DishSearchView */
         DishSearchView: {
@@ -872,6 +930,9 @@ export interface components {
             eligible: boolean;
             /** Blocked By */
             blocked_by: components["schemas"]["Block"][];
+            /** Restaurant Name */
+            restaurant_name?: string | null;
+            availability?: components["schemas"]["RestaurantAvailability"] | null;
         };
         /** EvalRequest */
         EvalRequest: {
@@ -894,6 +955,26 @@ export interface components {
         EvalResponse: {
             /** Token */
             token: string;
+        };
+        /** GroupAccountJoinView */
+        GroupAccountJoinView: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** GroupCreate */
         GroupCreate: {
@@ -974,6 +1055,46 @@ export interface components {
              */
             expires_at: string;
         };
+        /** GroupMemberItemChange */
+        GroupMemberItemChange: {
+            /** Dish Id */
+            dish_id: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Mode
+             * @default add
+             */
+            mode: string;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+        };
+        /** GroupMembership */
+        GroupMembership: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /**
+             * Participant Id
+             * Format: uuid
+             */
+            participant_id: string;
+            /** Is Leader */
+            is_leader: boolean;
+            /** Status */
+            status: string;
+        };
         /** GroupParticipantView */
         GroupParticipantView: {
             /**
@@ -1032,8 +1153,43 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** GroupSharedCart */
+        GroupSharedCart: {
+            /** Order Id */
+            order_id?: string | null;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            restaurant: components["schemas"]["RestaurantRef"];
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Participants */
+            participants: components["schemas"]["GroupParticipantView"][];
+            /** Total */
+            total: number;
+            /** Budget Cap Total */
+            budget_cap_total: number | null;
+            /** Per Person Cap */
+            per_person_cap: number | null;
+            /**
+             * Viewer Participant Id
+             * Format: uuid
+             */
+            viewer_participant_id: string;
+        };
         /** GroupView */
         GroupView: {
+            /** Order Id */
+            order_id?: string | null;
             /**
              * Group Id
              * Format: uuid
@@ -1123,6 +1279,9 @@ export interface components {
         };
         /** OrderView */
         OrderView: {
+            /** Group Id */
+            group_id?: string | null;
+            delivery?: components["schemas"]["Delivery"] | null;
             /**
              * Order Id
              * Format: uuid
@@ -1146,6 +1305,13 @@ export interface components {
              * Format: date-time
              */
             placed_at: string;
+            /**
+             * Server Now
+             * Format: date-time
+             */
+            server_now: string;
+            /** Estimated Delivery At */
+            estimated_delivery_at: string | null;
             /** History */
             history: components["schemas"]["HistoryEntry"][];
             /** Next Status */
@@ -1297,6 +1463,19 @@ export interface components {
             /** Diet Unset */
             diet_unset: boolean;
         };
+        /** RestaurantAvailability */
+        RestaurantAvailability: {
+            /** Is Open */
+            is_open: boolean;
+            /** Open Hours */
+            open_hours: string;
+            /** Next Opening At */
+            next_opening_at?: string | null;
+            /** Availability Changes At */
+            availability_changes_at?: string | null;
+            /** Availability Checked At */
+            availability_checked_at?: string | null;
+        };
         /** RestaurantRef */
         RestaurantRef: {
             /** Id */
@@ -1306,6 +1485,16 @@ export interface components {
         };
         /** RestaurantView */
         RestaurantView: {
+            /** Is Open */
+            is_open: boolean;
+            /** Open Hours */
+            open_hours: string;
+            /** Next Opening At */
+            next_opening_at?: string | null;
+            /** Availability Changes At */
+            availability_changes_at?: string | null;
+            /** Availability Checked At */
+            availability_checked_at?: string | null;
             /** Id */
             id: string;
             /** Name */
@@ -1318,12 +1507,8 @@ export interface components {
             rating: number;
             /** Price Band */
             price_band: number;
-            /** Is Open */
-            is_open: boolean;
             /** Outside Listed Hours */
             outside_listed_hours: boolean;
-            /** Open Hours */
-            open_hours: string;
             /** Distance Km */
             distance_km: number;
             /** Travel Minutes */
@@ -2469,6 +2654,26 @@ export interface operations {
             };
         };
     };
+    memberships_api_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMembership"][];
+                };
+            };
+        };
+    };
     create_api_groups_post: {
         parameters: {
             query?: never;
@@ -2523,7 +2728,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupJoinView"];
+                    "application/json": components["schemas"]["GroupJoinView"] | components["schemas"]["GroupAccountJoinView"];
                 };
             };
             /** @description Validation Error */
@@ -2556,6 +2761,99 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shared_cart_api_groups__group_id__shared_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupSharedCart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_member_item_api_groups__group_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupMemberItemChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shared_cart_events_api_groups__group_id__shared_cart_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2764,7 +3062,9 @@ export interface operations {
     guest_menu_api_g__token__menu_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Participant-Secret"?: string | null;
+            };
             path: {
                 token: string;
             };

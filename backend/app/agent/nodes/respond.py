@@ -9,6 +9,7 @@ from langgraph.runtime import Runtime
 
 from app.agent.deps import Deps
 from app.agent.policies.decisions import clean_text
+from app.agent.policies.item_references import display_items
 from app.agent.state import GenieState
 from app.core.logging import get_logger
 
@@ -82,12 +83,8 @@ def template(state: GenieState) -> str:
             if style != "en"
             else "I found a few options that fit your preferences."
         )
-    if facts.get("group_link"):
-        link = facts["group_link"]
-        return (
-            f"Group created. Share {link['join_url']} with your friends. "
-            f"Group ID: {link['group_id']}."
-        )
+    if facts.get("group_created"):
+        return "Your group is ready. Open the shared cart to copy your invite link."
     if facts.get("group"):
         group = facts["group"]
         return f"Group {group['group_id']} is {group['status']}. Total: ₹{group['total']}."
@@ -108,7 +105,56 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
 
     fallback = template(state)
     options = facts.get("options") or facts.get("alternatives") or []
-    if facts.get("no_match"):
+    if facts.get("group_created"):
+        fallback = say(
+            fallback,
+            "आपका ग्रुप तैयार है। आमंत्रण लिंक कॉपी करने के लिए साझा कार्ट खोलें।",
+            "Aapka group tayyar hai. Invite link copy karne ke liye shared cart kholein.",
+        )
+    elif facts.get("diet_conflict"):
+        diet = {"veg": "Vegetarian", "eggetarian": "Eggetarian", "jain": "Jain"}.get(
+            facts["diet_conflict"], "current"
+        )
+        fallback = say(
+            f"That dish doesn't fit your saved {diet} diet. If your preference has changed, "
+            "update it in Preferences and ask for the dish again. I haven't added anything.",
+            f"यह व्यंजन आपकी सहेजी गई {diet} पसंद से मेल नहीं खाता। अगर आपकी पसंद बदली है, "
+            "तो Preferences में उसे अपडेट करके फिर से पूछें। कार्ट में कुछ नहीं जोड़ा गया है।",
+            f"Yeh dish aapki saved {diet} diet mein fit nahi hoti. Agar preference badli hai, "
+            "toh Preferences mein update karke dobara poochhein. Cart mein kuch nahi joda.",
+        )
+    elif facts.get("allergy_conflict"):
+        fallback = say(
+            "I can't verify a match that is safe for your allergy restrictions. "
+            "I haven't added anything. Ask me for a different dish.",
+            "आपकी एलर्जी संबंधी पाबंदियों के लिए कोई सुरक्षित विकल्प सत्यापित नहीं हुआ। "
+            "कार्ट में कुछ नहीं जोड़ा गया है। कोई दूसरा व्यंजन पूछें।",
+            "Aapki allergy restrictions ke liye koi safe match verify nahi hua. "
+            "Cart mein kuch nahi joda. Koi doosri dish poochhein.",
+        )
+    elif slot == "diet_cart_ok" and question_text:
+        if style != "en":
+            dish = f"{pending['quantity']} × {pending['name']} ({pending['restaurant_name']})"
+            fallback = say(
+                question_text,
+                f"{dish} आपकी मौजूदा पसंद से मेल खाता है। "
+                "जोड़ने के लिए yes टाइप करें, या कार्ट वैसा ही रखने के लिए no।",
+                f"{dish} aapki current diet mein fit hota hai. "
+                "Add karne ke liye yes type karein, ya cart waise hi rakhne ke liye no.",
+            )
+    elif facts.get("restaurant_closed"):
+        fallback = say(
+            "The restaurants matching that dish are closed. I haven’t added anything.",
+            "उस व्यंजन वाले रेस्तराँ अभी बंद हैं। कार्ट में कुछ नहीं जोड़ा गया है।",
+            "Yeh dish dene wale restaurants abhi band hain. Cart mein kuch nahi joda.",
+        )
+    elif facts.get("more_exhausted"):
+        fallback = say(
+            "I couldn't find more dishes within these filters. Try another cuisine or dish.",
+            "इन शर्तों के साथ और व्यंजन नहीं मिले। कोई दूसरा व्यंजन या पकवान शैली आज़माएँ।",
+            "In filters mein aur dishes nahi mili. Koi alag dish ya cuisine try karein.",
+        )
+    elif facts.get("no_match"):
         fallback = say(
             "No exact match meets your filters.",
             "आपकी शर्तों के अनुसार कोई सटीक विकल्प नहीं मिला।",
@@ -149,9 +195,20 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                 "आप किस व्यंजन या ऑर्डर के बारे में पूछना चाहते हैं?",
                 "Kis dish ya order ke baare mein poochna chahenge?",
             )
+    display: dict[str, Any] = {}
     if options or state.get("preview_card"):
         cards = [state["preview_card"]] if state.get("preview_card") else []
         if not cards and options:
+            visible = [option for option in options if option.get("id")][:3]
+            ledger, numbers = display_items(state, visible)
+            display = {"shown_items": ledger, "displayed_options": numbers}
+            if facts.get("options") and state.get("plan", {}).get("branch") in {
+                "search_order",
+                "recommend",
+                "more_options",
+                "add_item",
+            }:
+                display["discovery_intent"] = state.get("intent", {})
             cards = [
                 {
                     **{
@@ -166,13 +223,16 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                     },
                     "type": "dish",
                     "dish_id": option.get("id"),
+                    "restaurant_id": option.get("restaurant_id"),
+                    "availability": option.get("availability"),
+                    "item_number": int(number),
                     "name": option.get("name"),
                     "restaurant_name": option.get("restaurant_name"),
                     "price": option.get("price"),
                     "eta_minutes": option.get("eta_minutes"),
                     "eligible": option.get("eligible", True),
                 }
-                for option in options[:3]
+                for option, number in zip(visible, numbers, strict=True)
             ]
     else:
         cards = []
@@ -180,9 +240,14 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
     # information requests and grounded recommendation prose need a phrasing pass.
     clarification_pattern = CLARIFICATION_WORDS.get(str(slot))
     clarification = bool(question_text and clarification_pattern)
-    if not state.get("error") and (
-        clarification or (options and not question_text and not facts.get("no_match"))
-    ):
+    if not any(
+        (
+            state.get("error"),
+            facts.get("diet_conflict"),
+            facts.get("allergy_conflict"),
+            facts.get("restaurant_closed"),
+        )
+    ) and (clarification or (options and not question_text and not facts.get("no_match"))):
         public_options = [
             {
                 key: option[key]
@@ -266,9 +331,9 @@ async def respond(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
             get_logger(__name__).warning(
                 "response_phrasing_unavailable", error_type=type(error).__name__
             )
-    history_reply = "Group invitation created." if facts.get("group_link") else fallback
     return {
+        **display,
         "assistant_message": fallback,
         "cards": cards,
-        "messages": [AIMessage(content=history_reply)],
+        "messages": [AIMessage(content=fallback)],
     }

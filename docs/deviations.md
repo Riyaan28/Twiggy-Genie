@@ -216,3 +216,42 @@ this environment.
 
 **Status:** Open; implementation and CI verification complete, live evaluation pending.
 
+## Genie voice live verification
+
+SRS Chapter 28.8 includes a live Chrome microphone demo. Speech lifecycle
+and transcript submission were exercised with browser API fixtures. A
+physical microphone and the vendor's transcription service were not
+verified in this pass. No server audio transcription service was added.
+
+## Phase 3 — Real-time schedule and enforced restaurant hours
+
+The Phase 3 request overrides the Chapter 27 default demo scale and the
+Chapter 22 advisory-hours policy. New orders default to an unscaled server
+schedule. Their acceptance/cancellation window is included in the total
+preparation interval, and delivery uses the persisted ETA deadline. Existing
+orders retain their original schedule. Development can explicitly opt into a
+demo scale. Opening hours in Asia/Kolkata and the restaurant's operational
+flag are both enforced in application environments. The prior advisory mode
+is retained for explicitly configured legacy test fixtures only.
+
+## Phase 4 — Authenticated group membership and shared cart
+
+Chapters 13.7 and 30 define the invite-based guest flow and the host's full
+view. Phase 4 extends the existing join route with account-backed membership
+and adds member-only cart reads, writes and SSE snapshots. Invite holders who
+join as guests continue to see display names and totals through the public
+stream. Account-backed membership returns a group ID and uses the account's
+bearer for edits. A private cart reconnect delivers the current saved snapshot.
+The public stream retains its existing replay journal.
+
+## Phase 5 — Group delivery and shared order access
+
+The Phase 5 request makes a delivery address and coordinates compulsory for
+group checkout. Chapter 30's host-address rule still applies. Preview requires
+the leader's saved address, bounded coordinates and a city matching the
+restaurant. The preview snapshot includes that destination, and placement
+rejects a changed destination. Address confirmation is presented alongside the
+leader's checkout review. Active authenticated members can read the resulting
+order through the existing order APIs and SSE, including its saved delivery
+details. Guest invite streams retain their limited public summary.
+

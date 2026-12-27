@@ -1,17 +1,43 @@
 """Pure delivery distance and opening-hours calculations."""
 
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from math import asin, cos, radians, sin, sqrt
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from app.core.constants import CIRCUITY, CITY_CENTROIDS, SPEED_KMPH
 
+RESTAURANT_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def hours_status(window: str, now: datetime) -> tuple[bool, datetime | None]:
+    """Return schedule status and the next opening or closing, in UTC."""
+    local = now.astimezone(RESTAURANT_TZ)
+    try:
+        start, end = (time.fromisoformat(value) for value in window.split("-"))
+    except ValueError:
+        return False, None
+    if start == end:
+        return True, None
+    today = local.date()
+    opening = datetime.combine(today, start, RESTAURANT_TZ)
+    closing = datetime.combine(today, end, RESTAURANT_TZ)
+    if start < end:
+        opened = opening <= local < closing
+        boundary = (
+            closing if opened else opening if local < opening else opening + timedelta(days=1)
+        )
+    elif local < closing:
+        opened, boundary = True, closing
+    elif local < opening:
+        opened, boundary = False, opening
+    else:
+        opened, boundary = True, closing + timedelta(days=1)
+    return opened, boundary.astimezone(UTC)
+
 
 def within_hours(window: str, now: datetime) -> bool:
-    local = now.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%H:%M")
-    start, end = window.split("-")
-    return start <= local < end if start < end else local >= start or local < end
+    return hours_status(window, now)[0]
 
 
 def eta(

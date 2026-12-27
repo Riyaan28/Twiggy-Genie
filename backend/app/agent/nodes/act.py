@@ -8,6 +8,7 @@ from langgraph.runtime import Runtime
 from app.agent.deps import Deps
 from app.agent.nodes.clarify_gate import question
 from app.agent.policies.decisions import allowed, stricter
+from app.agent.policies.item_references import resolve
 from app.agent.policies.ranking import matches, score
 from app.agent.state import GenieState
 from app.core.errors import AppError, ErrorCode
@@ -52,28 +53,12 @@ def order_key(text: str, state: GenieState) -> str | None:
     return match[0] if match else state.get("latest_order_id")
 
 
-def selection(state: GenieState) -> str | None:
-    intent, cart = state.get("intent", {}), state.get("cart_view", {})
-    lines = cart.get("items", [])
-    for ref in intent.get("references", []):
-        if ref.get("kind") == "ordinal" and ref.get("index"):
-            candidates = state.get("candidates", [])
-            index = ref["index"] - 1
-            return str(candidates[index]["id"]) if index < len(candidates) else None
-    terms = intent.get("dish_terms", [])
-    matching = [line for line in lines if terms and matches(line["name"], terms)]
-    if terms and len(matching) != 1:
-        return None
-    known = state.get("last_touched_dish_id")
-    if matching:
-        return str(matching[0]["dish_id"])
-    if any(line["dish_id"] == known for line in lines):
-        return known
-    return str(lines[0]["dish_id"]) if len(lines) == 1 else None
+def effective_diet(state: GenieState) -> str | None:
+    return stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet"))
 
 
 async def candidates(
-    state: GenieState, deps: Deps, *, alternatives: bool = False
+    state: GenieState, deps: Deps, *, alternatives: bool = False, more: bool = False
 ) -> list[dict[str, Any]]:
     intent = state.get("intent", {})
     exclusions = state.get("session_exclusions", set())
@@ -98,20 +83,43 @@ async def candidates(
         if spice["op"] in ("eq", "lte"):
             filters["spice_max"] = spice["level"]
     found: dict[str, dict[str, Any]] = {}
+    seen = {item["id"] for item in state.get("shown_items", {}).values()} if more else set()
+    seen_names = (
+        {
+            (item["restaurant_id"], (item["name"] or "").casefold())
+            for item in state.get("shown_items", {}).values()
+        }
+        if more
+        else set()
+    )
     ref = intent.get("restaurant_ref")
     for term in terms or [None]:
         args = dict(filters)
         if term and not ref:
             args["dish_query"] = term
-        result = await deps.tool("search_restaurants", args)
-        restaurants = result["restaurants"]
+        if more and deps.catalogue:
+            # Expand the same eligible catalogue search without changing its public response.
+            result = await deps.catalogue.search(deps.caller, args, match_limit=25)
+            restaurants = [row.model_dump(mode="json") for row in result.restaurants]
+        else:
+            restaurants = (await deps.tool("search_restaurants", args))["restaurants"]
         if ref:
             restaurants = [r for r in restaurants if r["name"].casefold() == ref.casefold().strip()]
             if not restaurants:
                 break
-        for restaurant in restaurants[:3]:
-            menu = await deps.tool("get_menu", {"restaurant_id": restaurant["id"]})
-            for dish in menu["dishes"]:
+        for restaurant in restaurants if more else restaurants[:3]:
+            if more and not ref:
+                dishes = restaurant.get("matching_dishes", [])
+            else:
+                menu = await deps.tool("get_menu", {"restaurant_id": restaurant["id"]})
+                dishes = menu["dishes"]
+            # Search applies additional allergens and rejects unknown allergen data.
+            verified = {dish["id"] for dish in restaurant.get("matching_dishes", [])}
+            for dish in dishes:
+                if dish["id"] in seen:
+                    continue
+                if exclusions and dish["id"] not in verified:
+                    continue
                 if not allowed(
                     dish,
                     stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet")),
@@ -130,7 +138,7 @@ async def candidates(
                     if restaurant["name"].casefold() != strict_ref.casefold().strip():
                         continue
                 found[dish["id"]] = {**dish, "restaurant_name": restaurant["name"]}
-    return sorted(
+    ranked = sorted(
         found.values(),
         key=lambda dish: score(
             dish,
@@ -140,7 +148,84 @@ async def candidates(
             term_match=bool(terms),
             spice_fit=bool(spice),
         ),
-    )[:3]
+    )
+    options = []
+    for dish in ranked:
+        key = (dish["restaurant_id"], dish["name"].casefold())
+        if key in seen_names:
+            continue
+        seen_names.add(key)
+        options.append(dish)
+        if len(options) == 3:
+            break
+    return options
+
+
+async def checked_dish(
+    state: GenieState, deps: Deps, selected: dict[str, Any]
+) -> dict[str, Any] | None:
+    menu = await deps.tool("get_menu", {"restaurant_id": selected["restaurant_id"]})
+    dish = next((item for item in menu["dishes"] if item["id"] == selected["id"]), None)
+    if not dish or not allowed(dish, effective_diet(state), state.get("session_exclusions", set())):
+        return None
+    return {**dish, "restaurant_name": menu.get("restaurant", {}).get("name") or "this restaurant"}
+
+
+def diet_offer(
+    state: GenieState,
+    dish: dict[str, Any],
+    quantity: int,
+    cap: int | None,
+) -> dict[str, Any] | None:
+    conflicts = state.get("diet_conflicts", {})
+    term = next((term for term in conflicts if matches(dish["name"], [term])), None)
+    if not term:
+        return None
+    cart = state.get("cart_view", {})
+    if cart.get("restaurant_id") and cart["restaurant_id"] != dish["restaurant_id"]:
+        return {
+            "facts": {
+                "question": f"{dish['name']} fits your current diet, but your cart "
+                "contains items from another restaurant. Finish or clear that cart, "
+                "then ask for this dish again."
+            },
+            "pending_question": None,
+        }
+    return question(
+        "diet_cart_ok",
+        f"{quantity} × {dish['name']} from {dish['restaurant_name']} fits your current diet. "
+        "Type yes to add it to your cart, or no to leave the cart unchanged.",
+        target=dish["id"],
+        quantity=quantity,
+        cap=cap,
+        restaurant_id=dish["restaurant_id"],
+        cart_version=cart.get("version", 0),
+        name=dish["name"],
+        restaurant_name=dish["restaurant_name"],
+        conflict_term=term,
+    )
+
+
+def cart_switch(
+    state: GenieState,
+    dish: dict[str, Any],
+    quantity: int,
+    cap: int | None,
+    *,
+    cart_only: bool,
+) -> dict[str, Any] | None:
+    cart = state.get("cart_view", {})
+    if not cart.get("restaurant_id") or cart["restaurant_id"] == dish["restaurant_id"]:
+        return None
+    return question(
+        "new_cart_ok",
+        f"Replace your current cart with {quantity} × {dish['name']}?",
+        target=dish["id"],
+        quantity=quantity,
+        cap=cap,
+        cart_only=cart_only,
+        cart_version=cart.get("version", 0),
+    )
 
 
 async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
@@ -150,6 +235,7 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
     cart = state.get("cart_view", {})
     pending = state.get("pending_question") or {}
     cap = intent.get("max_total")
+    add_mode = "set"
     if state.get("recovery") == "re_preview":
         cap = state.get("constraints", {}).get("max_total")
         return await preview(state, deps, (await deps.tool("view_cart", {})), cap)
@@ -216,11 +302,12 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                 if cap
                 else {"restaurant_id": restaurant_id},
             )
+            deps.group_invites.append(
+                {"group_id": group["group_id"], "join_url": group["join_url"]}
+            )
             return {
                 "group_id": group["group_id"],
-                "facts": {
-                    "group_link": {"group_id": group["group_id"], "join_url": group["join_url"]}
-                },
+                "facts": {"group_created": True},
             }
         result = await deps.tool(
             "get_recommendations",
@@ -243,20 +330,87 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
             },
             "pending_question": None,
         }
+    if branch == "more_options":
+        if not state.get("discovery_intent"):
+            return question("craving", "What would you like me to look for?")
+        options = await candidates(state, deps, more=True)
+        if not options:
+            return {"facts": {"more_exhausted": True}, "pending_question": None}
+        return {"facts": {"options": options}, "candidates": options, "pending_question": None}
     if branch == "checkout":
         return await preview(state, deps, cart, cap)
     if branch == "replacement_choice":
         updated = await deps.tool("replace_cart_item", pending["replacement"])
         return {"cart_view": updated, "facts": {"cart": updated}, "pending_question": None}
-    if branch == "new_cart_ok":
+    if branch == "decline":
+        return {"facts": {"question": "Okay, I won't make that change."}, "pending_question": None}
+    if branch == "diet_cart_ok":
         target, quantity, cap = pending["target"], pending["quantity"], pending.get("cap")
+        menu = await deps.tool("get_menu", {"restaurant_id": pending["restaurant_id"]})
+        dish = next((row for row in menu["dishes"] if row["id"] == target), None)
+        if not dish or not allowed(
+            dish,
+            stricter(state.get("profile_view", {}).get("diet"), state.get("session_diet")),
+            state.get("session_exclusions", set()),
+        ):
+            return {
+                "facts": {
+                    "question": "This dish no longer fits your current restrictions. "
+                    "I haven't added it to your cart."
+                },
+                "pending_question": None,
+            }
+        if cart.get("version", 0) != pending["cart_version"]:
+            return {
+                "facts": {
+                    "question": "Your cart has changed. Please request the dish again "
+                    "so I can show an updated offer."
+                },
+                "pending_question": None,
+            }
+    elif branch == "new_cart_ok":
+        if "cart_version" in pending and pending["cart_version"] != cart.get("version", 0):
+            return {
+                "facts": {"question": "Your cart has changed. Please make your request again."},
+                "pending_question": None,
+            }
+        target, quantity, cap = pending["target"], pending["quantity"], pending.get("cap")
+    elif branch == "option_choice" or (
+        branch == "add_item"
+        and (
+            not intent.get("dish_terms")
+            or any(ref.get("kind") != "name" for ref in intent.get("references", []))
+        )
+    ):
+        selected = resolve(state, adding=True)
+        if not selected:
+            return question(
+                "add_target",
+                "Which item should I add? Tell me its item number or name.",
+                quantity=intent.get("quantity") or pending.get("quantity"),
+            )
+        picked = await checked_dish(state, deps, selected)
+        if not picked:
+            return {
+                "facts": {"question": "That item is no longer eligible. Please choose another."},
+                "pending_question": None,
+            }
+        target = picked["id"]
+        quantity = intent.get("quantity") or pending.get("quantity") or 1
+        cap = cap or pending.get("cap") or selected.get("max_total")
+        if update := diet_offer(state, picked, quantity, cap):
+            return update
+        cart_only = branch == "add_item" or bool(pending.get("cart_only"))
+        if update := cart_switch(state, picked, quantity, cap, cart_only=cart_only):
+            return update
+        if cart_only:
+            add_mode = "add"
     elif branch == "cart_edit":
         modification = (intent.get("modification") or {}).get("kind")
         if intent.get("action") == "replace_item" or modification:
             lines = cart.get("items", [])
-            target = state.get("last_touched_dish_id")
-            if len(lines) == 1:
-                target = lines[0]["dish_id"]
+            selected = resolve(state)
+            target = selected["id"] if selected else None
             old_line = next((line for line in lines if line["dish_id"] == target), None)
             if not old_line:
                 return question("target_item", "Which cart item should I replace?")
@@ -290,14 +444,27 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                     "exclude_allergens": sorted(state.get("session_exclusions", set())),
                 },
             )
-        target = selection(state)
-        if target is None:
-            raise AppError(ErrorCode.UNRESOLVED_REFERENCE)
-        old = next((i["quantity"] for i in cart.get("items", []) if i["dish_id"] == target), 0)
+        selected = resolve(state)
+        if selected is None:
+            return question("target_item", "Which cart item should I change?", intent=intent)
+        target = selected["id"]
+        old = selected["quantity"]
         action = intent.get("action")
-        quantity = 0 if action == "remove_item" else (intent.get("quantity") or 1)
-        if action == "add_more":
-            quantity += old
+        requested = intent.get("quantity")
+        if action == "remove_item":
+            if requested and requested > old:
+                return question(
+                    "quantity",
+                    f"There are only {old} portions. How many should I remove?",
+                    intent=intent,
+                )
+            quantity = old - requested if requested else 0
+        else:
+            quantity = requested or 1
+            if action == "add_more":
+                if old + quantity > 20:
+                    return question("quantity", "A cart item can have at most 20 portions.")
+                add_mode = "add"
     else:
         if branch == "usual":
             usual = await deps.tool("get_usual_orders", {})
@@ -306,7 +473,10 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
             if len(intent.get("dish_terms", [])) > 1 and plan.get("commitment") == "order":
                 return question("dish", "Which dish should I add first?")
             if branch == "recommend":
+                exclusions = state.get("session_exclusions", set())
                 recommendation_args: dict[str, Any] = {"limit": 10}
+                if exclusions:
+                    recommendation_args["exclude_allergens"] = sorted(exclusions)
                 for source, target_key in (
                     ("city", "city"),
                     ("max_total", "max_price"),
@@ -315,10 +485,64 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                     if intent.get(source):
                         recommendation_args[target_key] = intent[source]
                 recommended = await deps.tool("get_recommendations", recommendation_args)
-                options = [dish for dish in recommended.get("dishes", []) if dish.get("eligible")]
+                diet = stricter(
+                    state.get("profile_view", {}).get("diet"), state.get("session_diet")
+                )
+                options = [
+                    dish
+                    for dish in recommended.get("dishes", [])
+                    if allowed(dish, diet, exclusions)
+                ]
             else:
                 options = await candidates(state, deps)
         if not options:
+            terms = intent.get("dish_terms", [])
+            profile = state.get("profile_view", {})
+            city = intent.get("city") or profile.get("city")
+            if (
+                branch in {"search_order", "add_item"}
+                and deps.catalogue
+                and city
+                and len(terms) == 1
+            ):
+                block = await deps.catalogue.explain_dish_block(
+                    deps.caller,
+                    city=city,
+                    term=terms[0],
+                    cuisine=intent.get("cuisine"),
+                    restaurant=intent.get("restaurant_ref"),
+                    exclusions=tuple(sorted(state.get("session_exclusions", set()))),
+                )
+                alternatives = (
+                    await candidates(state, deps, alternatives=True)
+                    if block in {"allergy", "diet", "closed"}
+                    else []
+                )
+                if block == "closed":
+                    return {
+                        "facts": {"restaurant_closed": True, "alternatives": alternatives},
+                        "candidates": alternatives,
+                        "pending_question": None,
+                    }
+                if block == "allergy":
+                    return {
+                        "facts": {"allergy_conflict": True, "alternatives": alternatives},
+                        "candidates": alternatives,
+                        "pending_question": None,
+                    }
+                if block == "diet":
+                    return {
+                        "facts": {
+                            "diet_conflict": profile.get("diet") or "veg",
+                            "alternatives": alternatives,
+                        },
+                        "diet_conflicts": {
+                            **state.get("diet_conflicts", {}),
+                            terms[0].strip().casefold(): intent.get("quantity") or 1,
+                        },
+                        "candidates": alternatives,
+                        "pending_question": None,
+                    }
             if intent.get("restaurant_ref"):
                 nearby = await candidates(state, deps, alternatives=True)
                 return {
@@ -336,31 +560,57 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
                 "candidates": nearby,
                 "pending_question": None,
             }
-        if plan.get("commitment") != "order" and branch != "usual":
+        conflicts = state.get("diet_conflicts", {})
+        offer = next(
+            (
+                (dish, term)
+                for dish in options
+                for term in conflicts
+                if matches(dish["name"], [term])
+            ),
+            None,
+        )
+        if branch in {"search_order", "add_item"} and offer:
+            dish, term = offer
+            if update := diet_offer(state, dish, intent.get("quantity") or conflicts[term], cap):
+                return update
+        cart_only = branch == "add_item"
+        if plan.get("commitment") != "order" and branch not in {"usual", "add_item"}:
             return {"candidates": options, "facts": {"options": options}, "pending_question": None}
         prices = [dish["price"] for dish in options]
-        if max(prices) > 1.3 * min(prices) and "recommend" not in state.get("text", "").casefold():
+        terms = intent.get("dish_terms", [])
+        exact = [
+            dish
+            for dish in options
+            if dish["name"].casefold() in {term.casefold() for term in terms}
+        ]
+        price_choice = (
+            max(prices) > 1.3 * min(prices) and "recommend" not in state.get("text", "").casefold()
+        )
+        if (cart_only and len(options) > 1 and len(exact) != 1) or (not cart_only and price_choice):
             return {
-                **question("option_choice", "Which of these options would you like?"),
+                **question(
+                    "option_choice",
+                    "Which of these options would you like?",
+                    quantity=intent.get("quantity") or 1,
+                    cap=cap,
+                    cart_only=cart_only,
+                ),
                 "candidates": options,
                 "facts": {"question": "Which option would you like?", "options": options},
             }
-        picked = options[0]
+        picked = exact[0] if cart_only and len(exact) == 1 else options[0]
         target, quantity = picked["id"], intent.get("quantity") or 1
-        if cart.get("restaurant_id") and cart["restaurant_id"] != picked["restaurant_id"]:
-            return question(
-                "new_cart_ok",
-                "Start a new cart for this restaurant?",
-                target=target,
-                quantity=quantity,
-                cap=cap,
-            )
+        if update := cart_switch(state, picked, quantity, cap, cart_only=cart_only):
+            return update
+        if cart_only:
+            add_mode = "add"
     if quantity > 20:
         return question("quantity", "How many portions would you like, up to 20 per dish?")
     params = {
         "dish_id": target,
         "quantity": quantity,
-        "mode": "set",
+        "mode": add_mode,
         "exclude_allergens": sorted(state.get("session_exclusions", set())),
         "start_new_cart": branch == "new_cart_ok",
     }
@@ -368,10 +618,17 @@ async def act(state: GenieState, runtime: Runtime[Deps]) -> dict[str, Any]:
         params["budget_cap"] = cap
     new_cart = await deps.tool("add_to_cart", params)
     if (
-        branch in ("search_order", "new_cart_ok", "usual")
-        or state.get("recovery") == "modified_preview"
-    ):
+        branch in ("search_order", "new_cart_ok", "usual", "option_choice")
+        and not pending.get("cart_only")
+        and add_mode != "add"
+    ) or state.get("recovery") == "modified_preview":
         result = await preview(state, deps, new_cart, cap)
     else:
         result = {"cart_view": new_cart, "facts": {"cart": new_cart}, "pending_question": None}
+    if branch == "diet_cart_ok":
+        result["diet_conflicts"] = {
+            term: quantity
+            for term, quantity in state.get("diet_conflicts", {}).items()
+            if term != pending["conflict_term"]
+        }
     return {**result, "last_touched_dish_id": target}

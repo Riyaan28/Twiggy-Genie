@@ -5,11 +5,15 @@ import { memo, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import type { components } from "../types/types.gen";
+import { pollWhileVisible, RestaurantStatus } from "./LiveTiming";
 import { CommerceLoading, money } from "./CommerceUI";
 import "../styles/genie.css";
 
 export type DishCard = {
   dish_id?: string;
+  item_number?: number;
+  restaurant_id?: string;
+  availability?: components["schemas"]["RestaurantAvailability"];
   name?: string;
   restaurant_name?: string;
   price?: number;
@@ -38,13 +42,33 @@ export const GenieReplyText = memo(function GenieReplyText({ text }: { text: str
   );
 });
 
-export function GenieRecommendations({ cards, onAdd }: {
+export function GenieRecommendations({ cards, onAdd, token }: {
   cards: DishCard[];
   onAdd: (id: string) => Promise<void>;
+  token: string;
 }) {
   const [adding, setAdding] = useState<string[]>([]);
   const [added, setAdded] = useState<string[]>([]);
   const reduce = useReducedMotion();
+  const [availability, setAvailability] = useState<Record<string, components["schemas"]["RestaurantAvailability"]>>({});
+  const ids = [...new Set(cards.map(card => card.restaurant_id).filter(Boolean))].sort().join(",");
+  useEffect(() => {
+    if (!ids) return;
+    const controller = new AbortController();
+    const stop = pollWhileVisible(async () => {
+      const updates = await Promise.allSettled(ids.split(",").map(id => api<components["schemas"]["RestaurantView"]>(
+        "/api/restaurants/" + encodeURIComponent(id), token, { signal: controller.signal },
+      )));
+      if (!controller.signal.aborted) {
+        setAvailability(current => ({
+          ...current, ...Object.fromEntries(updates.flatMap(result =>
+            result.status === "fulfilled" ? [[result.value.id, result.value]] : [],
+          )),
+        }));
+      }
+    }, 15000);
+    return () => { stop(); controller.abort(); };
+  }, [ids, token]);
   async function add(id: string) {
     setAdding(current => [...current, id]);
     try {
@@ -58,7 +82,9 @@ export function GenieRecommendations({ cards, onAdd }: {
   }
   return <section className="genie-recommendations" aria-label="Recommendations">
     <div className="genie-recommendation-heading"><h3>Recommended dishes</h3><small>Illustrative food photos</small></div>
-    <div className="genie-card-grid">{cards.map(card => (
+    <div className="genie-card-grid">{cards.map(card => {
+      const live = (card.restaurant_id && availability[card.restaurant_id]) || card.availability;
+      return (
       <motion.article key={card.dish_id}
         initial={reduce ? false : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }} className="genie-recommendation">
@@ -70,6 +96,7 @@ export function GenieRecommendations({ cards, onAdd }: {
           </div>
           <h4>{card.name}</h4>
           {card.restaurant_name && <p className="genie-subtle">{card.restaurant_name}</p>}
+          {live && <RestaurantStatus availability={live} />}
           <div className="genie-card-price">
             {card.price != null && <strong>{money(card.price)}</strong>}
             {card.eta_minutes != null && <span><Clock size={14} aria-hidden="true" />{card.eta_minutes} min</span>}
@@ -79,16 +106,18 @@ export function GenieRecommendations({ cards, onAdd }: {
             {card.prep_minutes != null && <span>Prep {card.prep_minutes} min</span>}
             {card.allergens && <span>Allergens: {card.allergens.join(", ") || "None declared"}</span>}
           </div>
-          {card.dish_id && <small>Item {card.dish_id}</small>}
+          {card.item_number != null
+            ? <small className="genie-item-number">Item #{card.item_number}</small>
+            : card.dish_id && <small>Item {card.dish_id}</small>}
           {card.dish_id && <motion.button type="button" className="primary genie-add"
             whileTap={{ opacity: .78 }} onClick={() => void add(card.dish_id!)}
-            disabled={adding.includes(card.dish_id)}>
+            disabled={adding.includes(card.dish_id) || live?.is_open === false}>
             {added.includes(card.dish_id) ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-            {adding.includes(card.dish_id) ? "Adding…" : "Add to cart"}
+            {live?.is_open === false ? "Restaurant closed" : adding.includes(card.dish_id) ? "Adding…" : "Add to cart"}
           </motion.button>}
         </div>
       </motion.article>
-    ))}</div>
+    ); })}</div>
   </section>;
 }
 

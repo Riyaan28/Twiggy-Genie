@@ -1,12 +1,11 @@
-import { GroupHost } from "./GroupOrdering";
+import { pollWhileVisible, RestaurantStatus } from "./LiveTiming";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Bean, Beef, Check, Clock, Egg, Fish, Flame, IceCreamBowl,
   Leaf, MapPin, Plus, Salad, Search, SlidersHorizontal, Soup, Star, UsersRound, Utensils,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Checkout } from "../Shopping";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../services/api";
 import type { components } from "../types/types.gen";
 import "../styles/discovery.css";
@@ -129,17 +128,17 @@ export function Browse({ token }: { token: string }) {
     setLoading(true);
     setWarning("");
     setError("");
-    const params = new URLSearchParams({ city, limit: "25" });
+    const params = new URLSearchParams({ city, limit: "25", open_only: "false" });
     if (cuisine) params.set("cuisine", cuisine);
     if (query) params.set("dish_query", query);
     if (vegOnly) params.set("veg_only", "true");
     if (price) params.set("max_price", price);
     if (spice) params.set("spice_min", spice);
-    api<{ restaurants: Restaurant[]; warnings: string[] }>("/api/restaurants?" + params, token, { signal: controller.signal })
+    const stop = pollWhileVisible(() => api<{ restaurants: Restaurant[]; warnings: string[] }>("/api/restaurants?" + params, token, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) { setResults(data.restaurants); setWarning(data.warnings.join(", ")); } })
       .catch(cause => { if (!controller.signal.aborted) setError(String(cause)); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); }), 15000);
+    return () => { stop(); controller.abort(); };
   }, [city, cuisine, query, vegOnly, price, spice, token, retry]);
   return <section className="page discovery">
     <div className="discovery-hero">
@@ -202,7 +201,7 @@ export function Browse({ token }: { token: string }) {
                 {restaurant.price_band != null && <span>Price tier {restaurant.price_band}/4</span>}
               </div>
               <div className="discovery-card-footer">
-                {typeof restaurant.is_open === "boolean" && <span>{restaurant.outside_listed_hours ? "Outside listed hours" : restaurant.is_open ? "Open" : "Closed"}</span>}
+                <RestaurantStatus availability={restaurant} />
                 <Link to={"/restaurants/" + restaurant.id}>View menu <ArrowRight size={15} aria-hidden="true" /></Link>
               </div>
             </div>
@@ -231,38 +230,40 @@ export function MenuPage({ token }: { token: string }) {
     const params = new URLSearchParams();
     if (query) params.set("q", query);
     if (eligibleOnly) params.set("eligible_only", "true");
-    api<Menu>("/api/restaurants/" + encodeURIComponent(id ?? "") + "/menu?" + params, token, { signal: controller.signal })
+    const stop = pollWhileVisible(() => api<Menu>("/api/restaurants/" + encodeURIComponent(id ?? "") + "/menu?" + params, token, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setMenu(result); })
       .catch(cause => { if (!controller.signal.aborted) setLoadError(String(cause)); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); }), 15000);
+    return () => { stop(); controller.abort(); };
   }, [id, token, query, eligibleOnly, retry]);
-  const [invite,setInvite] = useState(() => location.hash.slice(1));
-  const [host,setHost] = useState("");
-  const [participant,setParticipant] = useState("");
+  const navigate = useNavigate();
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const invite = location.hash.slice(1);
   async function groupAction() {
+    if (invite) {
+      navigate("/group/" + encodeURIComponent(invite));
+      return;
+    }
+    setError("");
+    setCreatingGroup(true);
     try {
-      if (!invite) {
-        const group = await api<components["schemas"]["GroupCreateView"]>("/api/groups",token,{method:"POST",body:JSON.stringify({restaurant_id:id})});
-        setInvite(group.join_url.split("/").pop()!);
-        setHost(group.group_id);
-        setParticipant(group.participant_secret);
-      } else {
-        const me = await api<components["schemas"]["MeResponse"]>("/api/me",token);
-        const joined = await api<components["schemas"]["GroupJoinView"]>("/api/g/"+invite+"/join","",{method:"POST",body:JSON.stringify({display_name:me.user.name,diet:me.profile.diet,allergens:me.profile.allergens})});
-        setParticipant(joined.participant_secret);
-      }
-    } catch(e){setError(String(e));}
+      const group = await api<components["schemas"]["GroupCreateView"]>("/api/groups", token, {
+        method: "POST", body: JSON.stringify({ restaurant_id: id }),
+      });
+      navigate("/groups/" + group.group_id, { state: { invitePath: group.join_url } });
+    } catch (cause) { setError(String(cause)); }
+    finally { setCreatingGroup(false); }
   }
   async function addToCart(dishId: string) {
     setAddingDish(dishId);
     setAddedDish("");
     setCartMessage("");
     try {
-      if (participant) await api("/api/g/"+invite+"/items","",{method:"POST",headers:{"X-Participant-Secret":participant},body:JSON.stringify({dish_id:dishId,quantity:1})});
-      else await api("/api/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity: 1, mode: "add" }) });
+      await api("/api/cart/items", token, {
+        method: "POST", body: JSON.stringify({ dish_id: dishId, quantity: 1, mode: "add" }),
+      });
       setAddedDish(dishId);
-      setCartMessage(participant ? "Added to the group order." : "Added to your cart.");
+      setCartMessage("Added to your cart.");
     } catch (cause) {
       setCartMessage(String(cause));
     } finally {
@@ -286,18 +287,15 @@ export function MenuPage({ token }: { token: string }) {
           <span><MapPin size={15} aria-hidden="true" /> {[restaurant.cuisine, restaurant.city].filter(Boolean).join(" · ")}</span>
           <span className="rating"><Star size={13} aria-hidden="true" /> {restaurant.rating}</span>
           <span><Clock size={15} aria-hidden="true" /> {restaurant.travel_minutes} min travel</span>
+          <RestaurantStatus availability={restaurant} />
         </div>}
       </div>
       <div className="discovery-menu-actions">
         {restaurant && <div className="discovery-photo discovery-menu-photo" data-food={foodArt(restaurant.cuisine)} aria-hidden="true" />}
-        {!participant && <button type="button" onClick={() => void groupAction()}><UsersRound size={17} aria-hidden="true" /> {invite ? "Join group order" : "Order with friends"}</button>}
+        <button type="button" disabled={creatingGroup || (!invite && restaurant?.is_open !== true)} onClick={() => void groupAction()}><UsersRound size={17} aria-hidden="true" /> {creatingGroup ? "Creating…" : invite ? "Join group order" : "Order with friends"}</button>
       </div>
     </div>
     {error && <p role="alert">{error}</p>}
-    {host && <>
-      <GroupHost token={token} id={host} invite={invite} secret={participant} />
-      <Checkout token={token} group={host} />
-    </>}
     <div className="discovery-filters discovery-menu-filters">
       <label className="discovery-search">Find dish
         <span><Search size={19} aria-hidden="true" /><input type="search" value={query} maxLength={60} onChange={event => setQuery(event.target.value)} /></span>
@@ -337,9 +335,9 @@ export function MenuPage({ token }: { token: string }) {
             <p className="discovery-muted">{dish.allergens.length ? "Allergens: " + dish.allergens.join(", ") : "No declared allergens"}</p>
             {group.length > 1 && <small>{group.length} menu variants grouped</small>}
             <motion.button className="primary discovery-add" whileTap={{ opacity: 0.75 }}
-              disabled={!dish.eligible || !!addingDish || (!!invite && !participant)} onClick={() => void addToCart(dish.id)}>
+              disabled={restaurant?.is_open === false || !dish.eligible || !!addingDish} onClick={() => void addToCart(dish.id)}>
               {addedDish === dish.id ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
-              {addingDish === dish.id ? "Adding…" : dish.eligible ? (participant ? "Add to group order" : "Add to cart") : "Not eligible"}
+              {addingDish === dish.id ? "Adding…" : dish.eligible ? "Add to cart" : "Not eligible"}
             </motion.button>
           </article>;
         })}</div>}

@@ -3,14 +3,14 @@
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ErrorCode
 from app.models.commerce import Order, OrderEvent
 from app.policies.lifecycle import STAGES, require_transition, status_at
-from app.repositories.commerce import CommerceRepository
 
 
-async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) -> None:
+async def advance_if_due(session: AsyncSession, order: Order, now: datetime) -> None:
     if order.status in ("CANCELLED", "DELIVERED"):
         return
     target = STAGES.index(status_at(order.placed_at, order.stage_offsets_s, now))
@@ -19,15 +19,15 @@ async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) 
         due = order.placed_at + timedelta(seconds=order.stage_offsets_s[index - 1])
         previous, next_status = STAGES[index - 1], STAGES[index]
         require_transition(previous, next_status)
-        advanced = await repo.session.scalar(
+        advanced = await session.scalar(
             update(Order)
-            .where(Order.id == order.id, Order.user_id == repo.user_id, Order.status == previous)
+            .where(Order.id == order.id, Order.user_id == order.user_id, Order.status == previous)
             .values(status=next_status, status_changed_at=due)
             .returning(Order.id)
         )
         if advanced is None:
-            latest = await repo.session.scalar(
-                select(Order.status).where(Order.id == order.id, Order.user_id == repo.user_id)
+            latest = await session.scalar(
+                select(Order.status).where(Order.id == order.id, Order.user_id == order.user_id)
             )
             if latest == "CANCELLED" or latest == "DELIVERED":
                 order.status = latest
@@ -37,7 +37,7 @@ async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) 
                 continue
             raise AppError(ErrorCode.INVALID_TRANSITION)
         order.status = next_status
-        repo.session.add(
+        session.add(
             OrderEvent(
                 order_id=order.id,
                 seq=index + 1,
@@ -48,4 +48,4 @@ async def advance_if_due(repo: CommerceRepository, order: Order, now: datetime) 
                 occurred_at=due,
             )
         )
-    await repo.session.flush()
+    await session.flush()

@@ -48,10 +48,10 @@ class Settings(BaseSettings):
     confirmation_ttl_seconds: int = Field(default=600, ge=30, le=3600)
     high_value_threshold: int = Field(default=2000, ge=1)
     max_qty_per_line: int = Field(default=20, ge=1, le=100)
-    strict_open_hours: bool = False
+    strict_open_hours: bool = True
 
     # ---- Simulator ----
-    sim_time_scale: int = Field(default=10, ge=1, le=1000)
+    sim_time_scale: int = Field(default=1, ge=1, le=1000)
     cancel_window_seconds: int = Field(default=30, ge=0, le=3600)
 
     # ---- Data ----
@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def enforce_open_hours(self) -> bool:
+        return self.app_env != "test" or self.strict_open_hours
 
     @property
     def docs_enabled(self) -> bool:

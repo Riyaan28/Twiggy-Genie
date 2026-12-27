@@ -202,6 +202,8 @@ class ConversationService:
         result = dict(snapshot.values or {})
         result["__interrupt__"] = snapshot.interrupts
         await self._save_turn(caller, conversation_id, text, decision, input_mode, result)
+        for invitation in deps.group_invites:
+            yield "group_invite", invitation
         yield "done", {}
 
     async def _save_turn(

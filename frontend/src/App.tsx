@@ -1,5 +1,5 @@
 import { HomePage } from "./components/HomePage";
-import { GroupLanding, GuestGroup } from "./components/GroupOrdering";
+import { GroupLanding, GroupInvite, SharedGroup } from "./components/GroupOrdering";
 import { BrandMark } from "./components/BrandMark";
 import { GenieCart, GenieMessageIcon, GenieRecommendations, GenieReplyText, type DishCard } from "./components/GeniePresentation";
 import { OrdersPage } from "./components/OrdersPage";
@@ -12,8 +12,10 @@ import { Settings, OrderDetail, EvaluationConsole } from "./Screens";
 import { Browse, MenuPage } from "./components/Discovery";
 import { Preferences, Checkout } from "./Shopping";
 import { useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { api } from "./services/api";
+
+type GenieGroupInvite = { group_id: string; join_url: string };
 
 function GeniePage({ token }: { token: string }) {
   const reduceMotion = useReducedMotion();
@@ -21,12 +23,13 @@ function GeniePage({ token }: { token: string }) {
   const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("genie-thread") || "");
   const [text, setText] = useState("");
   const [languageHint, setLanguageHint] = useState<"auto" | "en" | "hi" | "hinglish">(() => {const saved=sessionStorage.getItem("genie-language");return saved==="hi" || saved==="hinglish" || saved==="en" ? saved : "auto";});
-  const [messages, setMessages] = useState<{role: string; content: string; cards?:DishCard[]}[]>([]);
+  const [messages, setMessages] = useState<{role: string; content: string; cards?:DishCard[]; invite?: GenieGroupInvite}[]>([]);
 
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [gatePending, setGatePending] = useState(false);
   const [listening, setListening] = useState(false);
+  const [micStarting, setMicStarting] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [inputMode, setInputMode] = useState<"text" | "voice">("text");
@@ -39,6 +42,7 @@ function GeniePage({ token }: { token: string }) {
   const [highValue, setHighValue] = useState(false);
   const [requiresHighValue, setRequiresHighValue] = useState(false);
   const turnAbort = useRef<AbortController | null>(null);
+  const turnInFlight = useRef(false);
   const chatRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{const box=chatRef.current;if(box)box.scrollTop=box.scrollHeight;},[messages, busy]);
   useEffect(()=>{
@@ -67,27 +71,33 @@ function GeniePage({ token }: { token: string }) {
       recognitionRef.current = null;
     };
   }, []);
+  function stopRecording(acceptFinal: boolean) {
+    shouldListenRef.current = false;
+    networkRetryCountRef.current = 0;
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
+    const active = recognitionRef.current;
+    if (active) {
+      if (acceptFinal) active.stop();
+      else {
+        recognitionRef.current = null;
+        active.abort();
+      }
+    }
+    setMicStarting(false);
+    setListening(false);
+  }
   function listen() {
+    if (recognitionRef.current) {
+      stopRecording(!micStarting);
+      return;
+    }
     if (!voiceDisclosure) {
       setVoiceDisclosure(true);
       localStorage.setItem("voice-disclosure", "shown");
-      setVoiceError("Voice recognition may use your browser's speech service. Review the transcript before sending.");
-      return;
     }
-    const activeRecognition = recognitionRef.current;
-    if (activeRecognition) {
-      shouldListenRef.current = false;
-      networkRetryCountRef.current = 0;
-      if (restartTimerRef.current !== null) {
-        window.clearTimeout(restartTimerRef.current);
-        restartTimerRef.current = null;
-      }
-      recognitionRef.current = null;
-      activeRecognition.stop();
-      setListening(false);
-      return;
-    }
-
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
@@ -95,13 +105,22 @@ function GeniePage({ token }: { token: string }) {
     shouldListenRef.current = true;
     networkRetryCountRef.current = 0;
     setVoiceError("");
+    setMicStarting(true);
     recognition.lang = languageHint === "hi" ? "hi-IN" : "en-IN";
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.onstart = () => setListening(true);
+    let carried = "";
+    const segments = new Map<number, { text: string; confidence: number }>();
+    let finalConfidence = 1;
+    recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
+      setMicStarting(false);
+      setListening(true);
+    };
     recognition.onerror = event => {
+      if (recognitionRef.current !== recognition) return;
       if (event.error === "no-speech") {
-        networkRetryCountRef.current = 0;
+        setVoiceError("No speech detected. You can keep speaking or switch to typing.");
         return;
       }
       if (event.error === "aborted") return;
@@ -114,6 +133,7 @@ function GeniePage({ token }: { token: string }) {
       }
       shouldListenRef.current = false;
       recognitionRef.current = null;
+      setMicStarting(false);
       setListening(false);
       const messages: Record<string, string> = {
         "not-allowed": "Microphone access is blocked. Allow microphone access for this site and try again.",
@@ -127,40 +147,43 @@ function GeniePage({ token }: { token: string }) {
       );
     };
     transcriptConfidence.current = null;
-    let finalTranscript = "";
     recognition.onresult = event => {
-      let interimTranscript = "";
-      for (let index = event.resultIndex; index < event.results.length; index++) {
+      if (recognitionRef.current !== recognition || turnInFlight.current) return;
+      let interim = "";
+      for (let index = 0; index < event.results.length; index++) {
         const result = event.results[index];
         if (result.isFinal) {
-          finalTranscript += `${result[0].transcript} `;
-          transcriptConfidence.current = Math.min(
-            transcriptConfidence.current ?? 1, result[0].confidence ?? 0,
-          );
+          segments.set(index, { text: result[0].transcript.trim(), confidence: result[0].confidence ?? 0 });
+        } else {
+          interim += " " + result[0].transcript;
         }
-        else interimTranscript += result[0].transcript;
       }
-      const transcript = `${finalTranscript}${interimTranscript}`.trim();
-      if (transcript) {
-        networkRetryCountRef.current = 0;
-        setVoiceError("");
-        setText(transcript);
-        setInputMode("voice");
-        if (autoSendVoice && !interimTranscript && !/\p{N}/u.test(transcript)
-          && (transcriptConfidence.current ?? 0) >= 0.6) {
-          shouldListenRef.current = false;
-          recognition.stop();
-          void send(undefined, transcript);
-        }
+      const final = [...segments.values()];
+      const transcript = [carried, ...final.map(segment => segment.text), interim.trim()].filter(Boolean).join(" ");
+      if (!transcript) return;
+      networkRetryCountRef.current = 0;
+      setVoiceError("");
+      setText(transcript);
+      setInputMode("voice");
+      transcriptConfidence.current = interim.trim() ? null : Math.min(finalConfidence, ...final.map(segment => segment.confidence));
+      if (autoSendVoice && shouldListenRef.current && !interim.trim() && !/\p{N}/u.test(transcript)
+        && (transcriptConfidence.current ?? 0) >= 0.6) {
+        void send(undefined, transcript);
       }
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
       if (!shouldListenRef.current) {
         recognitionRef.current = null;
+        setMicStarting(false);
         setListening(false);
         return;
       }
+      for (const segment of segments.values()) {
+        carried = [carried, segment.text].filter(Boolean).join(" ");
+        finalConfidence = Math.min(finalConfidence, segment.confidence);
+      }
+      segments.clear();
       const restartDelay = networkRetryCountRef.current
         ? 500 * 2 ** (networkRetryCountRef.current - 1)
         : 250;
@@ -168,10 +191,12 @@ function GeniePage({ token }: { token: string }) {
         restartTimerRef.current = null;
         if (recognitionRef.current !== recognition || !shouldListenRef.current) return;
         try {
+          if (networkRetryCountRef.current) setMicStarting(true);
           recognition.start();
         } catch {
           shouldListenRef.current = false;
           recognitionRef.current = null;
+          setMicStarting(false);
           setListening(false);
           setVoiceError("Voice recognition stopped unexpectedly. Please try again.");
         }
@@ -182,11 +207,14 @@ function GeniePage({ token }: { token: string }) {
     } catch {
       shouldListenRef.current = false;
       recognitionRef.current = null;
+      setMicStarting(false);
       setListening(false);
       setVoiceError("Could not start voice recognition. Check microphone access and try again.");
     }
   }
   async function send(decision?: "approve" | "decline", voiceTranscript?: string) {
+    if (turnInFlight.current) return;
+    if (recognitionRef.current) stopRecording(false);
     const mode = voiceTranscript === undefined ? inputMode : "voice";
     if (!decision && mode === "voice" && (transcriptConfidence.current ?? 0) < 0.6) {
       setNotice(`I heard: “${text}”. Review it and press Send again to confirm.`);
@@ -196,6 +224,7 @@ function GeniePage({ token }: { token: string }) {
     if (decision) setGatePending(false);
     const outgoingText = voiceTranscript ?? text;
     if (!decision && !outgoingText.trim()) return;
+    turnInFlight.current = true;
     setBusy(true);
     if (!decision) {
       setMessages(current => [...current, {role: "You", content: outgoingText}]);
@@ -242,7 +271,20 @@ function GeniePage({ token }: { token: string }) {
         for (const event of events) {
           const data = event.split("data: ")[1];
           if (!data) continue;
-          const payload = JSON.parse(data) as {text?: string; preview?: {total?: number}; cards?: DishCard[]};
+          if (event.startsWith("event: group_invite\n")) {
+            const invite = JSON.parse(data) as GenieGroupInvite;
+            if (/^[\da-f-]{36}$/i.test(invite.group_id) && /^\/group\/[A-Za-z0-9_-]{40,100}$/.test(invite.join_url)) {
+              setMessages(rows => rows.map((message, index) =>
+                index === rows.length - 1 && message.role === "Genie" ? { ...message, invite } : message,
+              ));
+            }
+            continue;
+          }
+          const payload = JSON.parse(data) as {text?: string; message?: string; preview?: {total?: number}; cards?: DishCard[]};
+          if (event.startsWith("event: error")) {
+            setMessages(current => [...current, {role: "Error", content: payload.message ?? "Genie couldn't complete this request."}]);
+            continue;
+          }
           if (payload.text) {
             setMessages(current => receivingReply && current.at(-1)?.role === "Genie"
               ? [...current.slice(0,-1), {...current[current.length-1], content: current[current.length-1].content + payload.text}]
@@ -268,7 +310,7 @@ function GeniePage({ token }: { token: string }) {
       }
     } catch (error) {
       setMessages(current => [...current, {role: "Error", content: String(error)}]);
-    } finally { turnAbort.current = null; setBusy(false); refreshCart(value => value + 1); }
+    } finally { turnAbort.current = null; turnInFlight.current = false; setBusy(false); refreshCart(value => value + 1); }
   }
   async function addCard(dishId: string) {
     await api("/api/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity: 1, mode: "add" }) });
@@ -309,7 +351,9 @@ function GeniePage({ token }: { token: string }) {
               <p className="genie-bubble" role={message.role === "Error" ? "alert" : undefined}>
                 {message.role === "Genie" ? <GenieReplyText text={message.content} /> : message.content}
               </p>
-              {Boolean(message.cards?.length) && <GenieRecommendations cards={message.cards!} onAdd={addRecommendation} />}
+              {Boolean(message.cards?.length) && <GenieRecommendations cards={message.cards!} onAdd={addRecommendation} token={token} />}
+              {message.invite && <Link className="action-link" to={"/groups/" + message.invite.group_id}
+                state={{ invitePath: message.invite.join_url }}>Open shared cart</Link>}
             </div>
           </motion.div>)}
           {busy && <div className="genie-thinking" role="status"><span className="genie-dots" aria-hidden="true"><i /><i /><i /></span> Genie is working on your request</div>}
@@ -334,6 +378,8 @@ function GeniePage({ token }: { token: string }) {
             <details className="genie-voice-settings">
               <summary><SlidersHorizontal size={16} aria-hidden="true" /> Voice settings</summary>
               <div>
+                {!voiceSupported && <p>Voice input is unavailable in this browser. You can still type.</p>}
+                <p>Voice input uses your browser’s speech service. Twiggy Genie receives only the transcript.</p>
                 <label><input type="checkbox" checked={speakReplies} onChange={event => setSpeakReplies(event.target.checked)} /> Speak Genie replies</label>
                 {voiceSupported && <label><input type="checkbox" checked={autoSendVoice} onChange={event => {
                   setAutoSendVoice(event.target.checked);
@@ -343,15 +389,24 @@ function GeniePage({ token }: { token: string }) {
             </details>
           </div>
           <form className="genie-input" onSubmit={event => { event.preventDefault(); void send(); }}>
-            <input aria-label="Message" value={text} onChange={event => setText(event.target.value)} maxLength={2000}
-              placeholder={listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />
+            <input aria-label="Message" value={text} onChange={event => {
+              if (recognitionRef.current) stopRecording(false);
+              transcriptConfidence.current = null;
+              setInputMode("text");
+              setText(event.target.value);
+            }} maxLength={2000}
+              placeholder={micStarting ? "Starting microphone…" : listening ? "Listening…" : "Ask Genie what to eat"} disabled={busy} />
             {voiceSupported && <button type="button" className={listening ? "mic-button listening" : "mic-button"} onClick={listen} disabled={busy}
-              aria-label={listening ? "Stop voice input" : "Speak your request"}>
-              {listening ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+              aria-label={micStarting || listening ? "Stop voice input" : "Speak your request"} aria-pressed={micStarting || listening}>
+              {micStarting || listening ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
             </button>}
             {busy ? <button type="button" className="genie-send" onClick={() => turnAbort.current?.abort()}><Square size={15} aria-hidden="true" /> Stop</button>
               : <motion.button type="submit" className="primary genie-send" disabled={!text.trim()} whileTap={{ opacity: .77 }}><ArrowUp size={18} aria-hidden="true" /> Send</motion.button>}
           </form>
+          {(micStarting || listening) && <p role="status" className="genie-notice">
+            {micStarting ? "Starting microphone…" : "Listening…"}
+            {voiceDisclosure && " Your browser processes the audio. Twiggy Genie receives only the transcript."}
+          </p>}
           {voiceError && <p className="genie-voice-notice" role="alert">{voiceError}</p>}
         </div>
       </div>
@@ -415,11 +470,11 @@ function Workspace() {
       onSwitch={() => { setSignup(!signup); setError(""); }}
       onSubmit={e => void submit(e)}
     /> :
-      setup ? <motion.dialog open aria-label="Set your food preferences" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}><Preferences token={token} onSaved={()=>showSetup(false)}/></motion.dialog> : <RouteMotion>{location => <Routes location={location}><Route path="/" element={<HomePage token={token} />} /><Route path="/groups" element={<GroupLanding />} /><Route path="/settings" element={<Settings token={token} />} /><Route path="/orders/:id" element={<OrderDetail token={token} />} />{import.meta.env.DEV && <Route path="/evaluation" element={<EvaluationConsole token={token} />} />}<Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
+      setup ? <motion.dialog open aria-label="Set your food preferences" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}><Preferences token={token} onSaved={()=>showSetup(false)}/></motion.dialog> : <RouteMotion>{location => <Routes location={location}><Route path="/" element={<HomePage token={token} />} /><Route path="/groups" element={<GroupLanding token={token} />} /><Route path="/groups/:groupId" element={<SharedGroup token={token} />} /><Route path="/settings" element={<Settings token={token} />} /><Route path="/orders/:id" element={<OrderDetail token={token} />} />{import.meta.env.DEV && <Route path="/evaluation" element={<EvaluationConsole token={token} />} />}<Route path="/preferences" element={<Preferences token={token} />} /><Route path="/restaurants" element={<Browse token={token} />} /><Route path="/restaurants/:id" element={<MenuPage token={token} />} /><Route path="/genie" element={<GeniePage token={token} />} /><Route path="/cart" element={<Checkout token={token} />} /><Route path="/orders" element={<OrdersPage token={token} />} />
         <Route path="*" element={<Navigate to="/restaurants" replace />} /></Routes>}</RouteMotion>}
     </main>
   </div>;
 }
 
-export function App() { return <MotionConfig reducedMotion="user"><BrowserRouter><Routes><Route path="/group/:invite" element={<RouteMotion>{() => <GuestGroup />}</RouteMotion>} /><Route path="*" element={<Workspace />} /></Routes></BrowserRouter></MotionConfig>; }
+export function App() { return <MotionConfig reducedMotion="user"><BrowserRouter><Routes><Route path="/group/:invite" element={<RouteMotion>{() => <GroupInvite />}</RouteMotion>} /><Route path="*" element={<Workspace />} /></Routes></BrowserRouter></MotionConfig>; }
 
